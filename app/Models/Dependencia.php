@@ -39,7 +39,7 @@ class Dependencia extends Model
 
     protected $fillable = [
         'nombre', 'rfc', 'tipo_licencia', 'fecha_expiracion',
-        'limite_usuarios', 'limite_reportes_mensuales',
+        'limite_usuarios', 'limite_admins', 'limite_reportes_mensuales',
         'correo_contacto', 'correo_reportes', 'telefono', 'datos_facturacion', 'activa', 'es_plataforma', 'logo',
         'logo_ruta', 'logo_disco', 'trial_usado_at',
         'smtp_host', 'smtp_port', 'smtp_encryption', 'smtp_username',

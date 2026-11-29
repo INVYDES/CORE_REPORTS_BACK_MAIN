@@ -21,6 +21,33 @@ class LicenciaService
     }
 
     /**
+     * Administradores que permite un plan; el resto de los usuarios son técnicos.
+     * Gratis/5 usuarios: 1 admin · 10 usuarios: 2 admins · 30 usuarios: 5 admins.
+     * Para límites a la medida (Enterprise) se usa 1 admin por cada 6 usuarios.
+     */
+    public static function adminsParaUsuarios(int $maxUsuarios): int
+    {
+        return match (true) {
+            $maxUsuarios <= 5 => 1,
+            $maxUsuarios <= 10 => 2,
+            $maxUsuarios <= 30 => 5,
+            default => (int) ceil($maxUsuarios / 6),
+        };
+    }
+
+    /** Límite de administradores de una licencia (columna o regla por defecto). */
+    public function maxAdmins(Licencia $licencia): int
+    {
+        return (int) ($licencia->max_admins ?: self::adminsParaUsuarios((int) ($licencia->max_usuarios ?? 2)));
+    }
+
+    /** Límite de administradores vigente de una empresa. */
+    public function limiteAdmins(Dependencia $dependencia): int
+    {
+        return (int) ($dependencia->limite_admins ?: self::adminsParaUsuarios((int) ($dependencia->limite_usuarios ?? 2)));
+    }
+
+    /**
      * El plan gratuito se conserva sin fecha de expiración y no consume el
      * periodo de prueba de los planes de pago.
      */
@@ -59,6 +86,7 @@ class LicenciaService
                 'tipo_licencia' => $this->tipoDependencia($licencia),
                 'fecha_expiracion' => $expiracion,
                 'limite_usuarios' => $maxUsuarios,
+                'limite_admins' => $this->maxAdmins($licencia),
                 'limite_reportes_mensuales' => $maxReportes,
                 'activa' => true,
                 'trial_usado_at' => now(),
@@ -122,6 +150,7 @@ class LicenciaService
                 'tipo_licencia' => $esGratuito ? 'trial' : $this->tipoDependencia($licencia),
                 'fecha_expiracion' => $expiracion,
                 'limite_usuarios' => $maxUsuarios,
+                'limite_admins' => $this->maxAdmins($licencia),
                 'limite_reportes_mensuales' => $maxReportes,
                 'activa' => true,
             ];
@@ -219,13 +248,13 @@ class LicenciaService
     public function catalogoFallback(): array
     {
         return [
-            1 => $this->licenciaFallback(1, 'Gratis', 'trial', 0, null, 0, 2, 999999, 'Plan gratuito para 2 usuarios, sin fecha de expiración'),
-            2 => $this->licenciaFallback(2, '5 usuarios - Mensual', 'mensual', 399, null, 30, 5, 999999, '5 usuarios - $399 MXN al mes · incluye 1 mes gratis'),
-            3 => $this->licenciaFallback(3, '5 usuarios - Anual', 'anual', 399, 3990, 30, 5, 999999, '5 usuarios - $3,990 MXN al año · incluye 1 mes gratis'),
-            4 => $this->licenciaFallback(4, '10 usuarios - Mensual', 'mensual', 699, null, 30, 10, 999999, '10 usuarios - $699 MXN al mes · incluye 1 mes gratis'),
-            5 => $this->licenciaFallback(5, '10 usuarios - Anual', 'anual', 699, 6990, 30, 10, 999999, '10 usuarios - $6,990 MXN al año · incluye 1 mes gratis'),
-            6 => $this->licenciaFallback(6, '30 usuarios - Mensual', 'mensual', 1999, null, 30, 30, 999999, '30 usuarios - $1,999 MXN al mes · incluye 1 mes gratis'),
-            7 => $this->licenciaFallback(7, '30 usuarios - Anual', 'anual', 1999, 19990, 30, 30, 999999, '30 usuarios - $19,990 MXN al año · incluye 1 mes gratis'),
+            1 => $this->licenciaFallback(1, 'Gratis', 'trial', 0, null, 0, 2, 999999, 'Sin costo de por vida · 2 usuarios (1 admin + 1 técnico)'),
+            2 => $this->licenciaFallback(2, '5 usuarios - Mensual', 'mensual', 399, null, 30, 5, 999999, 'Hasta 5 usuarios (1 admin + 4 técnicos) · $399 MXN al mes · incluye 1 mes gratis'),
+            3 => $this->licenciaFallback(3, '5 usuarios - Anual', 'anual', 399, 3990, 30, 5, 999999, 'Hasta 5 usuarios (1 admin + 4 técnicos) · $3,990 MXN al año · incluye 1 mes gratis'),
+            4 => $this->licenciaFallback(4, '10 usuarios - Mensual', 'mensual', 699, null, 30, 10, 999999, 'Hasta 10 usuarios (2 admins + 8 técnicos) · $699 MXN al mes · incluye 1 mes gratis'),
+            5 => $this->licenciaFallback(5, '10 usuarios - Anual', 'anual', 699, 6990, 30, 10, 999999, 'Hasta 10 usuarios (2 admins + 8 técnicos) · $6,990 MXN al año · incluye 1 mes gratis'),
+            6 => $this->licenciaFallback(6, '30 usuarios - Mensual', 'mensual', 1999, null, 30, 30, 999999, 'Hasta 30 usuarios (5 admins + 25 técnicos) · $1,999 MXN al mes · incluye 1 mes gratis'),
+            7 => $this->licenciaFallback(7, '30 usuarios - Anual', 'anual', 1999, 19990, 30, 30, 999999, 'Hasta 30 usuarios (5 admins + 25 técnicos) · $19,990 MXN al año · incluye 1 mes gratis'),
         ];
     }
 
@@ -250,6 +279,7 @@ class LicenciaService
             'codigo' => $tipo,
             'tipo' => $tipo,
             'max_usuarios' => $maxUsuarios,
+            'max_admins' => self::adminsParaUsuarios($maxUsuarios),
             'max_reportes_mensuales' => $maxReportes,
             'precio' => $precio,
             'precio_anual' => $precioAnual,

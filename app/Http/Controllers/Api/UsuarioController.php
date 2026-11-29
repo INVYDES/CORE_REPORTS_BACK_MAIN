@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Dependencia;
 use App\Models\Usuario;
+use App\Services\LicenciaService;
 use App\Traits\EnsuresDependencia;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -97,6 +98,14 @@ class UsuarioController extends Controller
                     return response()->json([
                         'message' => 'Límite de usuarios alcanzado para tu empresa (' . $dep->limite_usuarios . ' máx).'
                     ], 422);
+                }
+            }
+
+            // Reparto del plan: solo N administradores, el resto técnicos.
+            if ($dep && in_array((int) $data['rol'], [Usuario::ROLE_ADMIN_TEC, Usuario::ROLE_ADMIN_COM], true)) {
+                $error = $this->errorLimiteAdmins($dep);
+                if ($error !== null) {
+                    return response()->json(['message' => $error, 'errors' => ['rol' => [$error]]], 422);
                 }
             }
 
@@ -228,6 +237,19 @@ class UsuarioController extends Controller
                 }
             }
 
+            // Cambiar a un usuario no administrador a administrador respeta el
+            // límite de administradores del plan.
+            $rolesAdmin = [Usuario::ROLE_ADMIN_TEC, Usuario::ROLE_ADMIN_COM];
+            if (array_key_exists('rol', $data)
+                && in_array((int) $data['rol'], $rolesAdmin, true)
+                && ! in_array((int) $usuario->rol, $rolesAdmin, true)) {
+                $dep = $usuario->dependencia ?? Dependencia::find($usuario->dependencia_id);
+                $error = $dep ? $this->errorLimiteAdmins($dep, $usuario->id) : null;
+                if ($error !== null) {
+                    return response()->json(['message' => $error, 'errors' => ['rol' => [$error]]], 422);
+                }
+            }
+
             $tieneColumnaVerificado = Schema::hasColumn('usuarios', 'email_verified_at');
 
             if (array_key_exists('email', $data) && $data['email'] !== $usuario->email && $tieneColumnaVerificado) {
@@ -288,5 +310,26 @@ class UsuarioController extends Controller
 
             return response()->json(['message' => 'Error al eliminar usuario. Intenta de nuevo.'], 500);
         }
+    }
+
+    /**
+     * Mensaje de error si la empresa ya tiene todos los administradores que
+     * permite su plan (Gratis y 5 usuarios: 1 · 10 usuarios: 2 · 30 usuarios: 5).
+     */
+    private function errorLimiteAdmins(Dependencia $dep, ?int $excluirId = null): ?string
+    {
+        $limite = app(LicenciaService::class)->limiteAdmins($dep);
+        $actuales = Usuario::where('dependencia_id', $dep->id)
+            ->whereIn('rol', [Usuario::ROLE_ADMIN_TEC, Usuario::ROLE_ADMIN_COM])
+            ->when($excluirId !== null, fn ($q) => $q->whereKeyNot($excluirId))
+            ->count();
+
+        if ($actuales < $limite) {
+            return null;
+        }
+
+        $admins = $limite === 1 ? '1 administrador' : "{$limite} administradores";
+
+        return "Tu plan permite {$admins}; los demás usuarios deben ser técnicos. Mejora tu plan para agregar más administradores.";
     }
 }

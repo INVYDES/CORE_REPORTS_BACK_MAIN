@@ -10,11 +10,13 @@ use App\Models\Usuario;
 use App\Rules\NumeroEmpleadoUnico;
 use App\Services\CorreoAutomatizadoService;
 use App\Services\LicenciaService;
+use App\Services\MercadoPagoCheckoutService;
 use App\Services\VerificacionCorreoService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password as PasswordRule;
@@ -26,6 +28,7 @@ class AuthController extends Controller
         private LicenciaService $licencias,
         private VerificacionCorreoService $verificaciones,
         private CorreoAutomatizadoService $correos,
+        private MercadoPagoCheckoutService $checkout,
     ) {
     }
 
@@ -265,7 +268,29 @@ class AuthController extends Controller
             'user' => $user->load('dependencia'),
             'requiere_pago' => ! $esGratuito,
             'licencia' => $this->formatearLicencia($licencia),
+            'pago' => null,
         ];
+
+        // Plan de pago: se crea el checkout de Mercado Pago (tarjeta de crédito o
+        // débito) para que el front redirija al cobro. No requiere sesión, así que
+        // funciona aunque la cuenta aún deba verificar su correo. Si Mercado Pago
+        // falla, la cuenta queda creada con su mes gratis y se puede pagar después
+        // desde "Mi licencia".
+        if (! $esGratuito) {
+            try {
+                $payload['pago'] = $this->checkout->crearPreferencia(
+                    $dependencia,
+                    $licencia,
+                    trim($user->nombre.' '.$user->apellidos),
+                    (string) $user->email,
+                );
+            } catch (\Throwable $e) {
+                Log::error('No se pudo crear el checkout de Mercado Pago en el registro', [
+                    'dependencia_id' => $dependencia->id,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
 
         if (config('correo.verificacion_obligatoria')) {
             $verificacion = $this->verificaciones->solicitar($user, $request);
@@ -296,6 +321,7 @@ class AuthController extends Controller
             'codigo' => $licencia->codigo,
             'tipo' => $licencia->tipo,
             'max_usuarios' => (int) $licencia->max_usuarios,
+            'max_admins' => $this->licencias->maxAdmins($licencia),
             'max_reportes_mensuales' => (int) $licencia->max_reportes_mensuales,
             'precio' => (float) $licencia->precio,
             'precio_anual' => $licencia->precio_anual !== null ? (float) $licencia->precio_anual : null,

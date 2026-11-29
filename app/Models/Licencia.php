@@ -33,6 +33,7 @@ class Licencia extends Model
         'codigo',
         'tipo',
         'max_usuarios',
+        'max_admins',
         'max_reportes_mensuales',
         'precio',
         'precio_anual',

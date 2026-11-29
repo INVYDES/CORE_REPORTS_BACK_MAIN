@@ -8,13 +8,13 @@ use App\Models\Licencia;
 use App\Models\PagoLicencia;
 use App\Services\CorreoAutomatizadoService;
 use App\Services\LicenciaService;
+use App\Services\MercadoPagoCheckoutService;
 use App\Support\PagoReferencia;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use MercadoPago\Client\Payment\PaymentClient;
-use MercadoPago\Client\Preference\PreferenceClient;
 use MercadoPago\MercadoPagoConfig;
 
 class LicenciaController extends Controller
@@ -22,6 +22,7 @@ class LicenciaController extends Controller
     public function __construct(
         private LicenciaService $licencias,
         private CorreoAutomatizadoService $correos,
+        private MercadoPagoCheckoutService $checkout,
     ) {
         if (class_exists(MercadoPagoConfig::class) && config('services.mercadopago.token')) {
             MercadoPagoConfig::setAccessToken(config('services.mercadopago.token'));
@@ -37,8 +38,11 @@ class LicenciaController extends Controller
             ->map(fn ($l) => $this->formatearLicencia($l, 'db'));
 
         if ($licencias->isEmpty()) {
+            // values(): el catálogo de respaldo viene indexado por id (1..7) y sin
+            // esto se serializaba como objeto en lugar de lista.
             $licencias = collect($this->licencias->catalogoFallback())
-                ->map(fn ($l) => $this->formatearLicencia($l, 'fallback'));
+                ->map(fn ($l) => $this->formatearLicencia($l, 'fallback'))
+                ->values();
         }
 
         return response()->json(['success' => true, 'data' => $licencias]);
@@ -53,6 +57,7 @@ class LicenciaController extends Controller
             'codigo' => $licencia->codigo,
             'tipo' => $licencia->tipo,
             'max_usuarios' => (int) $licencia->max_usuarios,
+            'max_admins' => $this->licencias->maxAdmins($licencia),
             'max_reportes_mensuales' => (int) $licencia->max_reportes_mensuales,
             'precio' => (float) $licencia->precio,
             'precio_anual' => $licencia->precio_anual !== null ? (float) $licencia->precio_anual : null,
@@ -101,10 +106,6 @@ class LicenciaController extends Controller
             return response()->json(['success' => false, 'message' => 'Licencia no encontrada'], 404);
         }
 
-        $precio = ($licencia->tipo === 'anual' && $licencia->precio_anual)
-            ? (float) $licencia->precio_anual
-            : (float) $licencia->precio;
-
         // Plan gratuito: activación directa, sin pasarela y sin fecha de expiración.
         if ($this->licencias->esPlanGratuito($licencia)) {
             // No permitir "bajar" a gratis mientras haya un plan de pago vigente:
@@ -132,53 +133,12 @@ class LicenciaController extends Controller
         }
 
         try {
-            $frontendUrl = rtrim((string) (config('services.frontend.url') ?: config('app.url')), '/');
-            $referencia = 'CS-'.$licencia->id.'-'.$dependencia->id;
-
-            $preference = (new PreferenceClient)->create([
-                'items' => [[
-                    'id' => (string) $licencia->id,
-                    'title' => $licencia->nombre.' — Licencia '.ucfirst($licencia->tipo),
-                    'description' => 'Licencia CsRecords - '.$licencia->nombre,
-                    'quantity' => 1,
-                    'unit_price' => $precio,
-                    'currency_id' => 'MXN',
-                ]],
-                'payer' => [
-                    'name' => $user->nombre,
-                    'email' => $user->email,
-                ],
-                'back_urls' => [
-                    'success' => $frontendUrl.'/licencias/exito',
-                    'failure' => $frontendUrl.'/licencias/error',
-                    'pending' => $frontendUrl.'/licencias/pendiente',
-                ],
-                'auto_return' => 'approved',
-                'external_reference' => $referencia,
-                'notification_url' => rtrim(config('app.url'), '/').'/api/v1/mercadopago/licencia-webhook',
-                'statement_descriptor' => 'CsRecords',
-                'metadata' => [
-                    'dependencia_id' => $dependencia->id,
-                    'licencia_id' => (int) $licencia->id,
-                    'tipo' => $licencia->tipo,
-                ],
-            ]);
-
-            PagoLicencia::create([
-                'dependencia_id' => $dependencia->id,
-                'licencia_id' => $licencia->exists ? $licencia->id : null,
-                'preferencia_id' => $preference->id,
-                'external_reference' => $referencia,
-                'estado' => 'pendiente',
-                'metodo' => 'mercadopago',
-                'monto' => $precio,
-                'moneda' => 'MXN',
-            ]);
+            $pago = $this->checkout->crearPreferencia($dependencia, $licencia, (string) $user->nombre, (string) $user->email);
 
             return response()->json([
                 'success' => true,
-                'init_point' => $preference->init_point,
-                'preference_id' => $preference->id,
+                'init_point' => $pago['init_point'],
+                'preference_id' => $pago['preference_id'],
                 'pasarela' => 'mercadopago',
             ]);
         } catch (\Throwable $e) {

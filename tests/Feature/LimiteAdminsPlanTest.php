@@ -1,0 +1,134 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Dependencia;
+use App\Models\Usuario;
+use App\Services\LicenciaService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+/**
+ * Reparto de usuarios por plan:
+ * Gratis 2 = 1 admin + 1 técnico · 5 = 1 + 4 · 10 = 2 + 8 · 30 = 5 + 25.
+ */
+class LimiteAdminsPlanTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private int $n = 0;
+
+    private function empresa(int $limiteUsuarios, ?int $limiteAdmins = null): Dependencia
+    {
+        return Dependencia::create([
+            'nombre' => 'Empresa '.$limiteUsuarios,
+            'tipo_licencia' => 'mensual',
+            'fecha_expiracion' => now()->addDays(30),
+            'limite_usuarios' => $limiteUsuarios,
+            'limite_admins' => $limiteAdmins,
+            'limite_reportes_mensuales' => 999999,
+            'activa' => true,
+        ]);
+    }
+
+    private function usuario(Dependencia $dep, int $rol): Usuario
+    {
+        $this->n++;
+
+        return Usuario::create([
+            'dependencia_id' => $dep->id, 'rol' => $rol, 'nombre' => 'U', 'apellidos' => (string) $this->n,
+            'email' => "u{$this->n}@empresa.com", 'password' => 'password123', 'estado' => true,
+        ]);
+    }
+
+    private function alta(Usuario $admin, int $rol)
+    {
+        $this->n++;
+
+        return $this->actingAs($admin, 'sanctum')->postJson('/api/v1/usuarios', [
+            'nombre' => 'Nuevo', 'apellidos' => (string) $this->n,
+            'email' => "nuevo{$this->n}@empresa.com", 'password' => 'password123', 'rol' => $rol,
+        ]);
+    }
+
+    public function test_reparto_por_tamano_de_plan(): void
+    {
+        $this->assertSame(1, LicenciaService::adminsParaUsuarios(2));
+        $this->assertSame(1, LicenciaService::adminsParaUsuarios(5));
+        $this->assertSame(2, LicenciaService::adminsParaUsuarios(10));
+        $this->assertSame(5, LicenciaService::adminsParaUsuarios(30));
+    }
+
+    public function test_catalogo_expone_admins_por_plan(): void
+    {
+        $planes = collect($this->getJson('/api/v1/licencias/disponibles')->assertOk()->json('data'))
+            ->mapWithKeys(fn ($p) => [$p['id'] => [$p['precio'], $p['precio_anual'], $p['max_usuarios'], $p['max_admins']]]);
+
+        $this->assertEquals([0, null, 2, 1], $planes[1]);
+        $this->assertEquals([399, null, 5, 1], $planes[2]);
+        $this->assertEquals([399, 3990, 5, 1], $planes[3]);
+        $this->assertEquals([699, null, 10, 2], $planes[4]);
+        $this->assertEquals([699, 6990, 10, 2], $planes[5]);
+        $this->assertEquals([1999, null, 30, 5], $planes[6]);
+        $this->assertEquals([1999, 19990, 30, 5], $planes[7]);
+    }
+
+    public function test_plan_de_5_usuarios_solo_permite_1_admin(): void
+    {
+        $dep = $this->empresa(5);
+        $admin = $this->usuario($dep, Usuario::ROLE_ADMIN_COM);
+
+        $this->alta($admin, Usuario::ROLE_ADMIN_TEC)
+            ->assertStatus(422)
+            ->assertJsonPath('message', fn ($m) => str_contains($m, '1 administrador'));
+
+        // Los técnicos sí entran, hasta el total del plan.
+        foreach (range(1, 4) as $_) {
+            $this->alta($admin, Usuario::ROLE_TECNICO)->assertCreated();
+        }
+        $this->alta($admin, Usuario::ROLE_TECNICO)->assertStatus(422);
+    }
+
+    public function test_plan_de_10_usuarios_permite_2_admins(): void
+    {
+        $dep = $this->empresa(10);
+        $admin = $this->usuario($dep, Usuario::ROLE_ADMIN_COM);
+
+        $this->alta($admin, Usuario::ROLE_ADMIN_TEC)->assertCreated();
+        $this->alta($admin, Usuario::ROLE_ADMIN_TEC)->assertStatus(422);
+    }
+
+    public function test_no_se_puede_ascender_a_admin_por_encima_del_limite(): void
+    {
+        $dep = $this->empresa(5);
+        $admin = $this->usuario($dep, Usuario::ROLE_ADMIN_COM);
+        $tecnico = $this->usuario($dep, Usuario::ROLE_TECNICO);
+
+        $this->actingAs($admin, 'sanctum')
+            ->putJson("/api/v1/usuarios/{$tecnico->id}", ['rol' => Usuario::ROLE_ADMIN_TEC])
+            ->assertStatus(422);
+
+        $this->assertSame(Usuario::ROLE_TECNICO, (int) $tecnico->fresh()->rol);
+    }
+
+    public function test_editar_un_admin_existente_no_cuenta_contra_el_limite(): void
+    {
+        $dep = $this->empresa(5);
+        $admin = $this->usuario($dep, Usuario::ROLE_ADMIN_COM);
+
+        $this->actingAs($admin, 'sanctum')
+            ->putJson("/api/v1/usuarios/{$admin->id}", ['nombre' => 'Renombrado', 'rol' => Usuario::ROLE_ADMIN_COM])
+            ->assertOk();
+    }
+
+    public function test_activar_un_plan_asigna_su_limite_de_admins(): void
+    {
+        $dep = $this->empresa(2);
+        $servicio = app(LicenciaService::class);
+
+        $servicio->activarLicencia($dep, $servicio->catalogoFallback()[6], 'mercadopago', 1999);
+
+        $this->assertSame(30, (int) $dep->fresh()->limite_usuarios);
+        $this->assertSame(5, (int) $dep->fresh()->limite_admins);
+    }
+}

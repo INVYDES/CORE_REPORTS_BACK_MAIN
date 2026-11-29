@@ -133,6 +133,7 @@ class PlataformaController extends Controller
             'tipo_licencia' => 'sometimes|in:trial,mensual,anual',
             'fecha_expiracion' => 'sometimes|nullable|date',
             'limite_usuarios' => 'sometimes|integer|min:1|max:99999',
+            'limite_admins' => 'sometimes|nullable|integer|min:1|max:99999',
             'limite_reportes_mensuales' => 'sometimes|integer|min:0',
             'activa' => 'sometimes|boolean',
         ]);
@@ -226,6 +227,7 @@ class PlataformaController extends Controller
             'precio' => 'sometimes|numeric|min:0',
             'precio_anual' => 'sometimes|nullable|numeric|min:0',
             'max_usuarios' => 'sometimes|integer|min:1|max:99999',
+            'max_admins' => 'sometimes|nullable|integer|min:1|max:99999',
             'max_reportes_mensuales' => 'sometimes|integer|min:0',
             'dias_prueba' => 'sometimes|integer|min:0|max:365',
             'descripcion' => 'sometimes|nullable|string|max:500',
