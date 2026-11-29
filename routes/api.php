@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\AnalyticsController;
 use App\Http\Controllers\Api\AreaController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\ConfiguracionPagosController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\DependenciaController;
 use App\Http\Controllers\Api\EmpresaController;
@@ -49,8 +50,16 @@ Route::prefix('v1')->group(function () {
         Route::post('/licencias/webhook/mercadopago', [LicenciaController::class, 'webhookMercadoPago']);
     });
 
-    // Catálogo de licencias: público
+    // Catálogo de licencias y formas de pago: público
     Route::get('/licencias/disponibles', [LicenciaController::class, 'disponibles']);
+    Route::get('/licencias/pasarelas', [LicenciaController::class, 'pasarelasDisponibles']);
+
+    // Regreso de PayPal: captura el cobro (sin sesión, con límite de peticiones)
+    Route::middleware('throttle:webhook')->post('/licencias/paypal/capturar', [LicenciaController::class, 'capturarPayPal']);
+
+    // Pago con tarjeta en la pantalla de CsRecords (formulario seguro de Mercado Pago)
+    Route::get('/licencias/intento/{codigo}', [LicenciaController::class, 'intentoTarjeta']);
+    Route::middleware('throttle:webhook')->post('/licencias/intento/{codigo}/pagar', [LicenciaController::class, 'pagarTarjeta']);
 
     // Portal público de tickets para clientes (autoservicio por empresa)
     Route::middleware('throttle:portal-publico')->group(function () {
@@ -83,6 +92,9 @@ Route::prefix('v1')->group(function () {
         Route::get('pagos', [PlataformaController::class, 'pagos']);
         Route::get('licencias', [PlataformaController::class, 'catalogo']);
         Route::put('licencias/{licencia}', [PlataformaController::class, 'updateCatalogo']);
+        Route::get('configuracion-pagos', [ConfiguracionPagosController::class, 'show']);
+        Route::put('configuracion-pagos', [ConfiguracionPagosController::class, 'update']);
+        Route::post('configuracion-pagos/probar', [ConfiguracionPagosController::class, 'probar']);
     });
 
     // API autenticada con licencia vigente

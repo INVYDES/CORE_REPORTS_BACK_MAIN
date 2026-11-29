@@ -6,7 +6,6 @@ use App\Models\Dependencia;
 use App\Models\Licencia;
 use App\Models\PagoLicencia;
 use MercadoPago\Client\Preference\PreferenceClient;
-use MercadoPago\MercadoPagoConfig;
 
 /**
  * Crea el checkout de Mercado Pago (Checkout Pro) para cobrar una licencia.
@@ -17,6 +16,8 @@ use MercadoPago\MercadoPagoConfig;
  */
 class MercadoPagoCheckoutService
 {
+    public function __construct(private MercadoPagoCuentaService $cuenta) {}
+
     /** Tipos de pago de Mercado Pago que no son tarjeta. */
     private const TIPOS_EXCLUIDOS = ['ticket', 'atm', 'bank_transfer'];
 
@@ -34,11 +35,8 @@ class MercadoPagoCheckoutService
      */
     public function crearPreferencia(Dependencia $dependencia, Licencia $licencia, string $nombre, string $email): array
     {
-        $token = (string) config('services.mercadopago.token');
-        if ($token === '') {
-            throw new \RuntimeException('Mercado Pago no está configurado (MERCADOPAGO_ACCESS_TOKEN).');
-        }
-        MercadoPagoConfig::setAccessToken($token);
+        // Cuenta (y ambiente) configurada en Plataforma → Pagos; .env de respaldo.
+        $this->cuenta->aplicar();
 
         $peticion = $this->peticion($dependencia, $licencia, $nombre, $email);
         $preference = (new PreferenceClient)->create($peticion);

@@ -6,27 +6,28 @@ use App\Http\Controllers\Controller;
 use App\Models\Dependencia;
 use App\Models\Licencia;
 use App\Models\PagoLicencia;
-use App\Services\CorreoAutomatizadoService;
 use App\Services\LicenciaService;
-use App\Services\MercadoPagoCheckoutService;
+use App\Services\MercadoPagoCuentaService;
+use App\Services\ActivacionPagoService;
+use App\Services\PagoTarjetaService;
+use App\Services\PayPalService;
+use App\Pagos\PasarelasPago;
 use App\Support\PagoReferencia;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use MercadoPago\Client\Payment\PaymentClient;
-use MercadoPago\MercadoPagoConfig;
 
 class LicenciaController extends Controller
 {
     public function __construct(
         private LicenciaService $licencias,
-        private CorreoAutomatizadoService $correos,
-        private MercadoPagoCheckoutService $checkout,
+        private MercadoPagoCuentaService $cuenta,
+        private PasarelasPago $pasarelas,
+        private PayPalService $paypal,
+        private ActivacionPagoService $activacion,
+        private PagoTarjetaService $tarjeta,
     ) {
-        if (class_exists(MercadoPagoConfig::class) && config('services.mercadopago.token')) {
-            MercadoPagoConfig::setAccessToken(config('services.mercadopago.token'));
-        }
     }
 
     /** Catálogo público de planes. */
@@ -132,26 +133,172 @@ class LicenciaController extends Controller
             ]);
         }
 
+        $codigo = $request->input('pasarela');
+        if ($codigo !== null && ! in_array($codigo, $this->pasarelas->codigos(), true)) {
+            return response()->json(['success' => false, 'message' => 'Forma de pago no válida.'], 422);
+        }
+
+        $pasarela = $this->pasarelas->elegir($codigo);
+        if ($pasarela === null) {
+            return response()->json([
+                'success' => false,
+                'message' => $codigo
+                    ? 'Esa forma de pago no está disponible por ahora. Elige otra.'
+                    : 'Los pagos en línea no están disponibles por ahora. Intenta más tarde o contacta a soporte.',
+            ], 503);
+        }
+
         try {
-            $pago = $this->checkout->crearPreferencia($dependencia, $licencia, (string) $user->nombre, (string) $user->email);
+            $cobro = $pasarela->crearCobro($dependencia, $licencia, (string) $user->nombre, (string) $user->email);
 
             return response()->json([
                 'success' => true,
-                'init_point' => $pago['init_point'],
-                'preference_id' => $pago['preference_id'],
-                'pasarela' => 'mercadopago',
+                'init_point' => $cobro['url'],
+                'preference_id' => $cobro['referencia'],
+                'pasarela' => $pasarela->codigo(),
             ]);
         } catch (\Throwable $e) {
-            Log::error('Error creando preferencia Mercado Pago', ['error' => $e->getMessage()]);
+            Log::error('Error iniciando el cobro', ['pasarela' => $pasarela->codigo(), 'error' => $e->getMessage()]);
 
             return response()->json(['success' => false, 'message' => 'Error al iniciar el pago. Intenta de nuevo.'], 502);
         }
     }
 
+    /** Formas de pago disponibles para el cliente (público: también se usan en el registro). */
+    public function pasarelasDisponibles(): JsonResponse
+    {
+        return response()->json(['success' => true, 'data' => $this->pasarelas->listaPublica()]);
+    }
+
+    /**
+     * Datos para la pantalla de pago con tarjeta: plan, monto y la Public Key
+     * con la que el navegador carga el formulario seguro de Mercado Pago.
+     * Público: el cliente puede llegar recién registrado, sin sesión.
+     */
+    public function intentoTarjeta(string $codigo): JsonResponse
+    {
+        $intento = $this->tarjeta->buscarIntento($codigo);
+
+        if (! $intento) {
+            return response()->json(['success' => false, 'message' => 'El enlace de pago no es válido.'], 404);
+        }
+
+        $licencia = $intento->licencia_id
+            ? Licencia::find($intento->licencia_id)
+            : $this->licencias->resolverLicencia((int) (PagoReferencia::parsear($intento->external_reference)['licencia'] ?? 0));
+        $dependencia = Dependencia::find($intento->dependencia_id);
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'estado' => $intento->procesado_en !== null ? 'aprobado' : 'pendiente',
+                'plan' => $licencia?->nombre,
+                'monto' => (float) $intento->monto,
+                'moneda' => $intento->moneda ?: 'MXN',
+                'empresa' => $dependencia?->nombre,
+                'email' => $dependencia?->correo_contacto,
+                'public_key' => $this->tarjeta->disponible() ? $this->cuenta->publicKey() : null,
+            ],
+        ]);
+    }
+
+    /** Cobra el intento con el token de tarjeta que generó el formulario de Mercado Pago. */
+    public function pagarTarjeta(Request $request, string $codigo): JsonResponse
+    {
+        $datos = $request->validate([
+            'token' => 'required|string|max:255',
+            'payment_method_id' => 'required|string|max:50',
+            'issuer_id' => 'nullable|max:20',
+            'installments' => 'nullable|integer|min:1|max:24',
+            'payer.email' => 'nullable|email|max:150',
+            'payer.identification.type' => 'nullable|string|max:20',
+            'payer.identification.number' => 'nullable|string|max:30',
+        ]);
+
+        $intento = $this->tarjeta->buscarIntento($codigo);
+        if (! $intento) {
+            return response()->json(['success' => false, 'message' => 'El enlace de pago no es válido.'], 404);
+        }
+
+        if (! $this->tarjeta->disponible()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'El pago con tarjeta no está disponible por ahora.',
+            ], 503);
+        }
+
+        try {
+            $resultado = $this->tarjeta->cobrar($intento, $datos);
+        } catch (\Throwable $e) {
+            Log::error('Error cobrando con tarjeta', ['intento' => $intento->id, 'error' => $e->getMessage()]);
+
+            return response()->json(['success' => false, 'message' => 'No pudimos procesar el pago. Intenta de nuevo.'], 502);
+        }
+
+        return response()->json(['success' => $resultado['estado'] !== 'rechazado', 'data' => $resultado]);
+    }
+
+    /**
+     * PayPal regresa al cliente con ?token={orden}. Aquí se captura el cobro y se
+     * activa la licencia. Es público porque el cliente puede volver sin sesión
+     * (p. ej. pagó al registrarse); solo actúa sobre órdenes creadas por CsRecords
+     * y verifica monto y moneda antes de activar.
+     */
+    public function capturarPayPal(Request $request): JsonResponse
+    {
+        $data = $request->validate(['order_id' => 'required|string|max:64|regex:/^[A-Za-z0-9-]+$/']);
+        $ordenId = $data['order_id'];
+
+        $pendiente = PagoLicencia::where('preferencia_id', $ordenId)->where('metodo', 'paypal')->latest()->first();
+        if (! $pendiente) {
+            return response()->json(['success' => false, 'message' => 'Pago no encontrado.'], 404);
+        }
+
+        if ($pendiente->procesado_en !== null) {
+            return response()->json(['success' => true, 'data' => ['status' => 'aprobado']]);
+        }
+
+        try {
+            $orden = $this->paypal->capturarOrden($ordenId);
+        } catch (\Throwable $e) {
+            Log::error('Error capturando PayPal', ['orden' => $ordenId, 'error' => $e->getMessage()]);
+
+            return response()->json(['success' => false, 'message' => 'No pudimos confirmar el pago con PayPal.'], 502);
+        }
+
+        $captura = $orden['purchase_units'][0]['payments']['captures'][0] ?? null;
+        $estado = (string) ($captura['status'] ?? $orden['status'] ?? '');
+
+        if ($captura === null || $estado !== 'COMPLETED') {
+            $pendiente->update(['estado' => in_array($estado, ['DECLINED', 'FAILED'], true) ? 'rechazado' : 'pendiente']);
+
+            return response()->json([
+                'success' => true,
+                'data' => ['status' => in_array($estado, ['DECLINED', 'FAILED'], true) ? 'rechazado' : 'pendiente'],
+            ]);
+        }
+
+        $moneda = (string) ($captura['amount']['currency_code'] ?? '');
+        $monto = (float) ($captura['amount']['value'] ?? 0);
+
+        // El cobro debe ser por lo que CsRecords pidió: misma moneda y monto.
+        if ($moneda !== 'MXN' || abs($monto - (float) $pendiente->monto) > 0.009) {
+            Log::error('PayPal: monto o moneda no coinciden', [
+                'orden' => $ordenId, 'esperado' => (float) $pendiente->monto, 'cobrado' => $monto, 'moneda' => $moneda,
+            ]);
+
+            return response()->json(['success' => false, 'message' => 'El pago no coincide con el plan. Contacta a soporte.'], 422);
+        }
+
+        $this->activacion->registrarAprobado('paypal', (string) $captura['id'], (string) $pendiente->external_reference, $monto, $ordenId);
+
+        return response()->json(['success' => true, 'data' => ['status' => 'aprobado']]);
+    }
+
     public function webhookMercadoPago(Request $request): JsonResponse
     {
         try {
-            $secret = config('services.mercadopago.webhook_secret');
+            $secret = $this->cuenta->webhookSecret();
             if ($secret && ! $this->firmaValida($request, $secret)) {
                 Log::warning('Webhook MP con firma inválida', ['ip' => $request->ip()]);
 
@@ -166,6 +313,7 @@ class LicenciaController extends Controller
                 return response()->json(['status' => 'ok'], 200);
             }
 
+            $this->cuenta->aplicar();
             $payment = (new PaymentClient)->get((int) $paymentId);
 
             if ($payment->status === 'approved') {
@@ -188,6 +336,7 @@ class LicenciaController extends Controller
         try {
             $dependenciaId = (int) $this->usuario($request)->dependencia_id;
 
+            $this->cuenta->aplicar();
             $payment = (new PaymentClient)->get((int) $paymentId);
 
             if (! PagoReferencia::perteneceA($payment->external_reference ?? null, $dependenciaId)) {
@@ -225,82 +374,22 @@ class LicenciaController extends Controller
 
     private function procesarPagoAprobado(object $payment, string $paymentId): void
     {
-        $referencia = PagoReferencia::parsear($payment->external_reference ?? null);
-
-        if ($referencia === null) {
-            Log::warning('Referencia MP desconocida', ['ref' => $payment->external_reference ?? '']);
-
-            return;
-        }
-
-        $dependencia = Dependencia::find($referencia['dependencia']);
-        $licencia = $this->licencias->resolverLicencia($referencia['licencia']);
-
-        if (! $dependencia || ! $licencia) {
-            Log::error('Webhook MP: referencia inexistente', $referencia);
+        // Solo cuentan los pagos cobrados en la cuenta configurada en Plataforma.
+        if (! $this->cuenta->esCuentaPropia(isset($payment->collector_id) ? (int) $payment->collector_id : null)) {
+            Log::warning('Pago MP cobrado en otra cuenta: se ignora', [
+                'payment_id' => $paymentId,
+                'collector_id' => $payment->collector_id ?? null,
+            ]);
 
             return;
         }
 
-        $pago = PagoLicencia::firstOrNew(['payment_id' => $paymentId]);
-
-        if ($pago->exists && $pago->procesado_en !== null) {
-            return;
-        }
-
-        if (! $pago->exists) {
-            $pendiente = PagoLicencia::where('external_reference', (string) $payment->external_reference)
-                ->whereNull('payment_id')
-                ->latest()
-                ->first();
-
-            if ($pendiente) {
-                $pago = $pendiente;
-                $pago->payment_id = $paymentId;
-            }
-        }
-
-        $pago->fill([
-            'dependencia_id' => $dependencia->id,
-            'licencia_id' => $licencia->exists ? $licencia->id : $pago->licencia_id,
-            'external_reference' => (string) $payment->external_reference,
-            'estado' => 'aprobado',
-            'metodo' => 'mercadopago',
-            'monto' => (float) ($payment->transaction_amount ?? 0),
-            'moneda' => 'MXN',
-            'pagado_en' => now(),
-        ])->save();
-
-        $procesadoAhora = false;
-
-        DB::transaction(function () use ($pago, $dependencia, $licencia, $payment, $paymentId, &$procesadoAhora) {
-            $bloqueado = PagoLicencia::whereKey($pago->id)->lockForUpdate()->first();
-
-            if (! $bloqueado || $bloqueado->procesado_en !== null) {
-                return;
-            }
-
-            $this->licencias->activarLicencia(
-                $dependencia,
-                $licencia,
-                'mercadopago',
-                (float) ($payment->transaction_amount ?? 0),
-                $paymentId
-            );
-
-            $bloqueado->procesado_en = now();
-            $bloqueado->save();
-            $procesadoAhora = true;
-        });
-
-        if ($procesadoAhora) {
-            $this->correos->enviarPagoConfirmado(
-                $dependencia->fresh() ?? $dependencia,
-                $licencia,
-                (float) ($payment->transaction_amount ?? 0),
-                $paymentId,
-            );
-        }
+        $this->activacion->registrarAprobado(
+            'mercadopago',
+            $paymentId,
+            (string) ($payment->external_reference ?? ''),
+            (float) ($payment->transaction_amount ?? 0),
+        );
     }
 
     private function firmaValida(Request $request, string $secret): bool

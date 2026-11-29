@@ -10,7 +10,7 @@ use App\Models\Usuario;
 use App\Rules\NumeroEmpleadoUnico;
 use App\Services\CorreoAutomatizadoService;
 use App\Services\LicenciaService;
-use App\Services\MercadoPagoCheckoutService;
+use App\Pagos\PasarelasPago;
 use App\Services\VerificacionCorreoService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password as PasswordRule;
 use Illuminate\Validation\ValidationException;
 
@@ -28,7 +29,7 @@ class AuthController extends Controller
         private LicenciaService $licencias,
         private VerificacionCorreoService $verificaciones,
         private CorreoAutomatizadoService $correos,
-        private MercadoPagoCheckoutService $checkout,
+        private PasarelasPago $pasarelas,
     ) {
     }
 
@@ -132,6 +133,7 @@ class AuthController extends Controller
             'paymentForm' => 'nullable|string|max:10',
             'licenciaToken' => 'nullable|string|max:500',
             'licenciaId' => 'nullable|integer|min:1',
+            'pasarela' => ['nullable', 'string', Rule::in(PasarelasPago::CODIGOS)],
             // Se conserva por compatibilidad con clientes anteriores.
             'planType' => 'nullable|string|max:20',
         ], [
@@ -275,21 +277,28 @@ class AuthController extends Controller
             'pago' => null,
         ];
 
-        // Plan de pago: se crea el checkout de Mercado Pago (tarjeta de crédito o
-        // débito) para que el front redirija al cobro. No requiere sesión, así que
-        // funciona aunque la cuenta aún deba verificar su correo. Si Mercado Pago
-        // falla, la cuenta queda creada con su mes gratis y se puede pagar después
-        // desde "Mi licencia".
-        if (! $esGratuito) {
+        // Plan de pago: se crea el cobro en la pasarela elegida (Mercado Pago,
+        // PayPal…) para que el front redirija ahí. No requiere sesión, así que
+        // funciona aunque la cuenta aún deba verificar su correo. Si la pasarela
+        // falla o no hay ninguna habilitada, la cuenta queda creada con su mes
+        // gratis y se puede pagar después desde "Mi licencia".
+        $pasarela = $esGratuito ? null : $this->pasarelas->elegir($data['pasarela'] ?? null);
+        if ($pasarela !== null) {
             try {
-                $payload['pago'] = $this->checkout->crearPreferencia(
+                $cobro = $pasarela->crearCobro(
                     $dependencia,
                     $licencia,
                     trim($user->nombre.' '.$user->apellidos),
                     (string) $user->email,
                 );
+                $payload['pago'] = [
+                    'init_point' => $cobro['url'],
+                    'preference_id' => $cobro['referencia'],
+                    'pasarela' => $pasarela->codigo(),
+                ];
             } catch (\Throwable $e) {
-                Log::error('No se pudo crear el checkout de Mercado Pago en el registro', [
+                Log::error('No se pudo crear el cobro en el registro', [
+                    'pasarela' => $pasarela->codigo(),
                     'dependencia_id' => $dependencia->id,
                     'error' => $e->getMessage(),
                 ]);

@@ -14,6 +14,13 @@ class CheckoutMercadoPagoTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // Sin depender del .env local: los pagos se consideran configurados.
+        config(['services.mercadopago.token' => 'TEST-token-de-prueba', 'services.mercadopago.public_key' => '']);
+    }
+
     private function dependencia(): Dependencia
     {
         return Dependencia::create([
