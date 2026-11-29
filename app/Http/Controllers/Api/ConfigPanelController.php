@@ -589,6 +589,7 @@ class ConfigPanelController extends Controller
                 '2026_11_29_000004_sync_trial_dependencias_limit' => 'database/migrations/2026_11_29_000004_sync_trial_dependencias_limit.php',
                 '2026_11_29_000005_normalize_manual_usuario_codes' => 'database/migrations/2026_11_29_000005_normalize_manual_usuario_codes.php',
                 '2026_11_29_000006_add_categorias_and_auxiliar_role' => 'database/migrations/2026_11_29_000006_add_categorias_and_auxiliar_role.php',
+                '2026_11_29_000007_create_ia_module_tables' => 'database/migrations/2026_11_29_000007_create_ia_module_tables.php',
             ];
             foreach ($migracionesPendientes as $nombre => $ruta) {
                 try {

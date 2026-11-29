@@ -240,6 +240,25 @@ class TicketController extends Controller
             return $tkt;
         });
 
+        try {
+            $bridge = base_path('ia_module/EventQueueBridge.php');
+            if (is_file($bridge)) {
+                require_once $bridge;
+                \IaEventQueueBridge::enqueue($depId, 'ticket_creado', (int) $ticket->id, [
+                    'folio' => $ticket->folio,
+                    'asunto' => $ticket->asunto,
+                    'descripcion' => mb_substr((string) ($ticket->descripcion ?? ''), 0, 1200),
+                    'prioridad' => $ticket->prioridad,
+                    'area_id' => $ticket->area_id,
+                    'equipo_id' => $ticket->equipo_id,
+                    'usuario_asignado_id' => $ticket->usuario_asignado_id,
+                    'categoria_especialidad' => $ticket->categoria_especialidad ?? null,
+                ]);
+            }
+        } catch (\Throwable) {
+            // Aislamiento total: el módulo IA nunca debe afectar el alta de tickets
+        }
+
         return response()->json($ticket->load(['asignado', 'area', 'equipo']), 201);
     }
 
@@ -307,7 +326,36 @@ class TicketController extends Controller
             $data['equipo_id'] = $this->resolveFk($request, 'equipo_id', Equipo::class);
         }
 
+        $estatusPrevio = strtolower((string) $ticket->estatus);
         $ticket->forceFill($data)->save();
+
+        try {
+            $estatusNuevo = strtolower((string) $ticket->estatus);
+            $cerrandoAhora = ! in_array($estatusPrevio, ['resuelto', 'cerrado'], true)
+                && in_array($estatusNuevo, ['resuelto', 'cerrado'], true);
+            if ($cerrandoAhora) {
+                $bridge = base_path('ia_module/EventQueueBridge.php');
+                if (is_file($bridge)) {
+                    require_once $bridge;
+                    $ultimoRep = $ticket->reportes()->latest('id')->first();
+                    $notaCierre = $ultimoRep
+                        ? trim((string) preg_replace('/\n?<!--CORE_META:[A-Za-z0-9+\/=]+-->\s*$/', '', (string) ($ultimoRep->desarrollo ?? '')))
+                        : '';
+                    \IaEventQueueBridge::enqueue((int) $ticket->dependencia_id, 'ticket_cerrado', (int) $ticket->id, [
+                        'folio' => $ticket->folio,
+                        'asunto' => $ticket->asunto,
+                        'descripcion' => mb_substr((string) ($ticket->descripcion ?? ''), 0, 800),
+                        'nota_cierre' => mb_substr($notaCierre, 0, 1200),
+                        'area_id' => $ticket->area_id,
+                        'equipo_id' => $ticket->equipo_id,
+                        'usuario_asignado_id' => $ticket->usuario_asignado_id,
+                        'minutos_trabajados' => $ultimoRep?->minutos_trabajados ?? null,
+                    ]);
+                }
+            }
+        } catch (\Throwable) {
+            // Aislamiento total: el módulo IA nunca debe afectar el cierre de tickets
+        }
 
         return response()->json($ticket->load(['asignado', 'area', 'equipo']));
     }

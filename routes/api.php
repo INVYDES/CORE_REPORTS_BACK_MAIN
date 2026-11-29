@@ -122,6 +122,8 @@ Route::prefix('v1')->group(function () {
         Route::get('dependencias/{dependencia}', [PlataformaController::class, 'show']);
         Route::patch('dependencias/{dependencia}/licencia', [PlataformaController::class, 'updateLicencia']);
         Route::patch('dependencias/{dependencia}/estado', [PlataformaController::class, 'toggleActiva']);
+        Route::patch('dependencias/{dependencia}/ia', [PlataformaController::class, 'toggleIa']);
+        Route::post('ia/habilitar-todos', [PlataformaController::class, 'habilitarIaTodos']);
         Route::delete('dependencias/{dependencia}', [PlataformaController::class, 'destroy']);
         Route::get('pagos', [PlataformaController::class, 'pagos']);
         Route::get('licencias', [PlataformaController::class, 'catalogo']);

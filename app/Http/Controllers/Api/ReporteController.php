@@ -133,6 +133,7 @@ class ReporteController extends Controller
             if ($reporte->ticket_id) {
                 $ticket = Ticket::withoutGlobalScopes()->find((int) $reporte->ticket_id);
                 if ($ticket) {
+                    $yaCerrado = in_array(strtolower((string) $ticket->estatus), ['resuelto', 'cerrado'], true);
                     $fill = [
                         'fecha_atencion' => $ticket->fecha_atencion ?? $ahora,
                     ];
@@ -145,12 +146,35 @@ class ReporteController extends Controller
                         $fill['estatus'] = 'en_proceso';
                     }
                     $ticket->forceFill($fill)->save();
+
+                    if ($reporte->estatus === 'finalizado' && ! $yaCerrado) {
+                        try {
+                            $bridge = base_path('ia_module/EventQueueBridge.php');
+                            if (is_file($bridge)) {
+                                require_once $bridge;
+                                $notaLimpia = trim((string) preg_replace('/\n?<!--CORE_META:[A-Za-z0-9+\/=]+-->\s*$/', '', (string) ($reporte->desarrollo ?? '')));
+                                \IaEventQueueBridge::enqueue((int) $ticket->dependencia_id, 'ticket_cerrado', (int) $ticket->id, [
+                                    'folio' => $ticket->folio,
+                                    'asunto' => $ticket->asunto,
+                                    'descripcion' => mb_substr((string) ($ticket->descripcion ?? ''), 0, 800),
+                                    'nota_cierre' => mb_substr($notaLimpia, 0, 1200),
+                                    'area_id' => $reporte->area_id ?: $ticket->area_id,
+                                    'equipo_id' => $reporte->equipo_id ?: $ticket->equipo_id,
+                                    'usuario_asignado_id' => $ticket->usuario_asignado_id ?: $reporte->creado_por,
+                                    'minutos_trabajados' => $reporte->minutos_trabajados ?? null,
+                                ]);
+                            }
+                        } catch (\Throwable) {
+                            // Aislamiento total del módulo IA
+                        }
+                    }
                 }
             }
 
             if ($reporte->servicio_id) {
                 $servicio = Servicio::withoutGlobalScopes()->find((int) $reporte->servicio_id);
                 if ($servicio) {
+                    $yaRealizado = strtolower((string) $servicio->estatus) === 'realizado';
                     if ($reporte->estatus === 'finalizado') {
                         $servicio->forceFill([
                             'estatus' => 'realizado',
@@ -159,6 +183,29 @@ class ReporteController extends Controller
                         $servicio->forceFill([
                             'estatus' => 'en_proceso',
                         ])->save();
+                    }
+
+                    if ($reporte->estatus === 'finalizado' && ! $yaRealizado) {
+                        try {
+                            $bridge = base_path('ia_module/EventQueueBridge.php');
+                            if (is_file($bridge)) {
+                                require_once $bridge;
+                                $notaLimpia = trim((string) preg_replace('/\n?<!--CORE_META:[A-Za-z0-9+\/=]+-->\s*$/', '', (string) ($reporte->desarrollo ?? '')));
+                                \IaEventQueueBridge::enqueue((int) $servicio->dependencia_id, 'servicio_cerrado', (int) $servicio->id, [
+                                    'folio' => $servicio->folio,
+                                    'asunto' => $servicio->asunto,
+                                    'descripcion' => mb_substr((string) ($servicio->descripcion ?? ''), 0, 800),
+                                    'categoria' => $servicio->categoria,
+                                    'nota_cierre' => mb_substr($notaLimpia, 0, 1200),
+                                    'area_id' => $reporte->area_id ?: $servicio->area_id,
+                                    'equipo_id' => $reporte->equipo_id ?: $servicio->equipo_id,
+                                    'usuario_asignado_id' => $servicio->usuario_asignado_id ?: $reporte->creado_por,
+                                    'minutos_trabajados' => $reporte->minutos_trabajados ?? null,
+                                ]);
+                            }
+                        } catch (\Throwable) {
+                            // Aislamiento total del módulo IA
+                        }
                     }
                 }
             }

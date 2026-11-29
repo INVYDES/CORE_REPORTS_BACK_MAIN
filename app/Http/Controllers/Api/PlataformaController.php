@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class PlataformaController extends Controller
 {
@@ -44,6 +45,16 @@ class PlataformaController extends Controller
             ->get()
             ->map(fn (PagoLicencia $pago) => $this->formatearPago($pago));
 
+        $iaActivas = 0;
+        if (Schema::hasTable('ia_config_dependencia')) {
+            $iaActivas = (int) DB::table('ia_config_dependencia')
+                ->join('dependencias', 'dependencias.id', '=', 'ia_config_dependencia.dependencia_id')
+                ->where('dependencias.es_plataforma', false)
+                ->whereNull('dependencias.deleted_at')
+                ->where('ia_config_dependencia.ia_activa', 1)
+                ->count();
+        }
+
         return response()->json([
             'data' => [
                 'total_dependencias' => $total,
@@ -51,6 +62,7 @@ class PlataformaController extends Controller
                 'vencidas' => $vencidas,
                 'desactivadas' => $desactivadas,
                 'trial' => $trial,
+                'ia_activas' => $iaActivas,
                 'usuarios' => $usuarios,
                 'ingresos_mes' => $ingresosMes,
                 'ultimos_pagos' => $ultimosPagos,
@@ -88,8 +100,10 @@ class PlataformaController extends Controller
 
         $pagina = $query->orderByDesc('created_at')->paginate(min(max((int) $request->get('per_page', 15), 1), 100));
 
+        $iaMap = $this->obtenerMapaIa(collect($pagina->items())->pluck('id')->all());
+
         return response()->json([
-            'data' => collect($pagina->items())->map(fn (Dependencia $dep) => $this->formatearDependencia($dep)),
+            'data' => collect($pagina->items())->map(fn (Dependencia $dep) => $this->formatearDependencia($dep, $iaMap[$dep->id] ?? null)),
             'meta' => [
                 'current_page' => $pagina->currentPage(),
                 'per_page' => $pagina->perPage(),
@@ -162,6 +176,100 @@ class PlataformaController extends Controller
         return response()->json([
             'message' => $dep->activa ? 'Dependencia activada.' : 'Dependencia desactivada.',
             'data' => $this->formatearDependencia($this->recargar($dep)),
+        ]);
+    }
+
+    public function toggleIa(Request $request, int $dependencia): JsonResponse
+    {
+        if (! Schema::hasTable('ia_config_dependencia')) {
+            return response()->json([
+                'message' => 'Las tablas del módulo IA aún no están migradas.',
+            ], 503);
+        }
+
+        $dep = $this->dependencias()->findOrFail($dependencia);
+
+        $data = $request->validate([
+            'ia_activa' => 'sometimes|boolean',
+            'max_tickets_saturado' => 'sometimes|integer|min:1|max:100',
+            'dias_ventana_reincidencia' => 'sometimes|integer|min:1|max:365',
+            'dias_piloto' => 'sometimes|integer|min:1|max:365',
+        ]);
+
+        $actual = DB::table('ia_config_dependencia')->where('dependencia_id', $dep->id)->first();
+        $nuevoEstado = array_key_exists('ia_activa', $data)
+            ? (bool) $data['ia_activa']
+            : ! (bool) ($actual->ia_activa ?? false);
+
+        $diasPiloto = (int) ($data['dias_piloto'] ?? 90);
+        $pilotoInicio = $actual->piloto_inicio ?? null;
+        $pilotoFin = $actual->piloto_fin ?? null;
+        if ($nuevoEstado && $pilotoInicio === null) {
+            $pilotoInicio = now()->toDateString();
+            $pilotoFin = now()->addDays($diasPiloto)->toDateString();
+        }
+
+        DB::table('ia_config_dependencia')->updateOrInsert(
+            ['dependencia_id' => $dep->id],
+            [
+                'ia_activa' => $nuevoEstado ? 1 : 0,
+                'max_tickets_saturado' => (int) ($data['max_tickets_saturado'] ?? $actual->max_tickets_saturado ?? 5),
+                'dias_ventana_reincidencia' => (int) ($data['dias_ventana_reincidencia'] ?? $actual->dias_ventana_reincidencia ?? 25),
+                'piloto_inicio' => $pilotoInicio,
+                'piloto_fin' => $pilotoFin,
+                'updated_at' => now(),
+                'created_at' => $actual->created_at ?? now(),
+            ]
+        );
+
+        return response()->json([
+            'message' => $nuevoEstado
+                ? 'Módulo IA habilitado para '.$dep->nombre.'.'
+                : 'Módulo IA deshabilitado para '.$dep->nombre.'.',
+            'data' => $this->formatearDependencia($this->recargar($dep)),
+        ]);
+    }
+
+    public function habilitarIaTodos(Request $request): JsonResponse
+    {
+        if (! Schema::hasTable('ia_config_dependencia')) {
+            return response()->json([
+                'message' => 'Las tablas del módulo IA aún no están migradas.',
+            ], 503);
+        }
+
+        $data = $request->validate([
+            'activar' => 'sometimes|boolean',
+        ]);
+        $activar = array_key_exists('activar', $data) ? (bool) $data['activar'] : true;
+
+        $depIds = $this->dependencias()->pluck('id')->all();
+        $ahora = now();
+
+        DB::transaction(function () use ($depIds, $activar, $ahora) {
+            foreach ($depIds as $depId) {
+                $actual = DB::table('ia_config_dependencia')->where('dependencia_id', $depId)->first();
+                DB::table('ia_config_dependencia')->updateOrInsert(
+                    ['dependencia_id' => $depId],
+                    [
+                        'ia_activa' => $activar ? 1 : 0,
+                        'max_tickets_saturado' => (int) ($actual->max_tickets_saturado ?? 5),
+                        'dias_ventana_reincidencia' => (int) ($actual->dias_ventana_reincidencia ?? 25),
+                        'piloto_inicio' => $actual->piloto_inicio ?? ($activar ? $ahora->toDateString() : null),
+                        'piloto_fin' => $actual->piloto_fin ?? null,
+                        'updated_at' => $ahora,
+                        'created_at' => $actual->created_at ?? $ahora,
+                    ]
+                );
+            }
+        });
+
+        return response()->json([
+            'message' => $activar
+                ? 'Módulo IA habilitado para todas las cuentas ('.count($depIds).').'
+                : 'Módulo IA deshabilitado en todas las cuentas ('.count($depIds).').',
+            'total_actualizadas' => count($depIds),
+            'ia_activa' => $activar,
         ]);
     }
 
@@ -296,10 +404,31 @@ class PlataformaController extends Controller
         return 'activa';
     }
 
-    private function formatearDependencia(Dependencia $dep): array
+    /**
+     * @param  array<int, int>  $depIds
+     * @return array<int, object>
+     */
+    private function obtenerMapaIa(array $depIds): array
+    {
+        if ($depIds === [] || ! Schema::hasTable('ia_config_dependencia')) {
+            return [];
+        }
+
+        return DB::table('ia_config_dependencia')
+            ->whereIn('dependencia_id', $depIds)
+            ->get()
+            ->keyBy('dependencia_id')
+            ->all();
+    }
+
+    private function formatearDependencia(Dependencia $dep, ?object $iaCfg = null): array
     {
         $vencida = $dep->fecha_expiracion !== null
             && $dep->fecha_expiracion->copy()->endOfDay()->isPast();
+
+        if ($iaCfg === null && Schema::hasTable('ia_config_dependencia')) {
+            $iaCfg = DB::table('ia_config_dependencia')->where('dependencia_id', $dep->id)->first();
+        }
 
         return [
             'id' => $dep->id,
@@ -314,6 +443,11 @@ class PlataformaController extends Controller
             'limite_reportes_mensuales' => $dep->limite_reportes_mensuales,
             'activa' => $dep->activa,
             'vencida' => $vencida,
+            'ia_activa' => (bool) ($iaCfg->ia_activa ?? false),
+            'ia_max_tickets_saturado' => (int) ($iaCfg->max_tickets_saturado ?? 5),
+            'ia_dias_ventana_reincidencia' => (int) ($iaCfg->dias_ventana_reincidencia ?? 25),
+            'ia_piloto_inicio' => $iaCfg->piloto_inicio ?? null,
+            'ia_piloto_fin' => $iaCfg->piloto_fin ?? null,
             'usuarios_count' => $dep->usuarios_count ?? null,
             'tickets_count' => $dep->tickets_count ?? null,
             'servicios_count' => $dep->servicios_count ?? null,

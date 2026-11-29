@@ -192,6 +192,26 @@ class ServicioController extends Controller
             return $srv;
         });
 
+        try {
+            $bridge = base_path('ia_module/EventQueueBridge.php');
+            if (is_file($bridge)) {
+                require_once $bridge;
+                \IaEventQueueBridge::enqueue($depId, 'servicio_creado', (int) $servicio->id, [
+                    'folio' => $servicio->folio,
+                    'asunto' => $servicio->asunto,
+                    'descripcion' => mb_substr((string) ($servicio->descripcion ?? ''), 0, 1200),
+                    'categoria' => $servicio->categoria,
+                    'prioridad' => $servicio->prioridad,
+                    'area_id' => $servicio->area_id,
+                    'equipo_id' => $servicio->equipo_id,
+                    'usuario_asignado_id' => $servicio->usuario_asignado_id,
+                    'categoria_especialidad' => $servicio->categoria_especialidad ?? null,
+                ]);
+            }
+        } catch (\Throwable) {
+            // Aislamiento total: el módulo IA nunca debe afectar el alta de servicios
+        }
+
         return response()->json($servicio->load(['asignado', 'area', 'equipo']), 201);
     }
 
@@ -261,7 +281,35 @@ class ServicioController extends Controller
             $data['equipo_id'] = $this->resolveFk($request, 'equipo_id', Equipo::class);
         }
 
+        $estatusPrevio = strtolower((string) $servicio->estatus);
         $servicio->forceFill($data)->save();
+
+        try {
+            $estatusNuevo = strtolower((string) $servicio->estatus);
+            if ($estatusPrevio !== 'realizado' && $estatusNuevo === 'realizado') {
+                $bridge = base_path('ia_module/EventQueueBridge.php');
+                if (is_file($bridge)) {
+                    require_once $bridge;
+                    $ultimoRep = $servicio->reportes()->latest('id')->first();
+                    $notaCierre = $ultimoRep
+                        ? trim((string) preg_replace('/\n?<!--CORE_META:[A-Za-z0-9+\/=]+-->\s*$/', '', (string) ($ultimoRep->desarrollo ?? '')))
+                        : '';
+                    \IaEventQueueBridge::enqueue((int) $servicio->dependencia_id, 'servicio_cerrado', (int) $servicio->id, [
+                        'folio' => $servicio->folio,
+                        'asunto' => $servicio->asunto,
+                        'descripcion' => mb_substr((string) ($servicio->descripcion ?? ''), 0, 800),
+                        'categoria' => $servicio->categoria,
+                        'nota_cierre' => mb_substr($notaCierre, 0, 1200),
+                        'area_id' => $servicio->area_id,
+                        'equipo_id' => $servicio->equipo_id,
+                        'usuario_asignado_id' => $servicio->usuario_asignado_id,
+                        'minutos_trabajados' => $ultimoRep?->minutos_trabajados ?? null,
+                    ]);
+                }
+            }
+        } catch (\Throwable) {
+            // Aislamiento total: el módulo IA nunca debe afectar el cierre de servicios
+        }
 
         return response()->json($servicio->load(['asignado', 'area', 'equipo']));
     }

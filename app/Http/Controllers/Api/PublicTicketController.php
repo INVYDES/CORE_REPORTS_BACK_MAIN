@@ -253,6 +253,22 @@ class PublicTicketController extends Controller
             Log::warning('No se pudo crear notificación interna de ticket público: '.$t->getMessage());
         }
 
+        try {
+            $bridge = base_path('ia_module/EventQueueBridge.php');
+            if (is_file($bridge)) {
+                require_once $bridge;
+                \IaEventQueueBridge::enqueue($depId, 'ticket_creado', (int) $ticket->id, [
+                    'folio' => $ticket->folio,
+                    'asunto' => $ticket->asunto,
+                    'descripcion' => mb_substr((string) ($ticket->descripcion ?? ''), 0, 1200),
+                    'prioridad' => $ticket->prioridad,
+                    'origen' => 'portal_publico',
+                ]);
+            }
+        } catch (\Throwable) {
+            // Aislamiento total: el módulo IA nunca debe afectar el portal público
+        }
+
         return response()->json([
             'success' => true,
             'message' => '¡Solicitud recibida con éxito!',
