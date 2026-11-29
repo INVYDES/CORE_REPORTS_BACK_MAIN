@@ -305,6 +305,7 @@ class ConfigPanelController extends Controller
 
         $data = $request->validate([
             'mercadopago_activo' => 'required|boolean',
+            'use_checkout_bricks' => 'sometimes|boolean',
             'mercadopago_modo' => ['required', 'string', Rule::in(['produccion', 'sandbox'])],
             'mercadopago_public_key' => 'nullable|string|max:255',
             'mercadopago_access_token' => 'nullable|string|max:500',
@@ -312,6 +313,17 @@ class ConfigPanelController extends Controller
             'limpiar_access_token' => 'sometimes|boolean',
             'limpiar_webhook_secret' => 'sometimes|boolean',
         ]);
+
+        if (! empty($data['use_checkout_bricks'])) {
+            $publicKeyNueva = trim((string) ($data['mercadopago_public_key'] ?? ''));
+            $publicKeyGuardada = (string) ($this->configService->obtenerValorDescifrado('mercadopago_public_key') ?: config('services.mercadopago.public_key', ''));
+            if ($publicKeyNueva === '' && $publicKeyGuardada === '') {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Para activar Checkout Bricks debes configurar una Public Key de Mercado Pago.',
+                ], 422);
+            }
+        }
 
         if ($data['mercadopago_activo']) {
             $tokenNuevo = trim((string) ($data['mercadopago_access_token'] ?? ''));

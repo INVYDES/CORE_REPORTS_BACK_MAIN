@@ -44,6 +44,7 @@ class PlataformaConfigService
                 'mp_public_key' => (string) (config('services.mercadopago.public_key') ?? ''),
                 'mp_webhook_secret' => (string) (config('services.mercadopago.webhook_secret') ?? ''),
                 'mp_modo' => (string) (config('services.mercadopago.modo') ?? 'produccion'),
+                'mp_use_bricks' => (bool) config('services.mercadopago.use_checkout_bricks', false),
                 'mail_default' => (string) (config('mail.default') ?? 'log'),
                 'mail_host' => (string) (config('mail.mailers.smtp.host') ?? ''),
                 'mail_port' => (int) (config('mail.mailers.smtp.port') ?: 587),
@@ -78,6 +79,12 @@ class PlataformaConfigService
         }
 
         // 1. Mercado Pago
+        if (array_key_exists('mercadopago_use_checkout_bricks', $datos)) {
+            config([
+                'services.mercadopago.use_checkout_bricks' => $this->toBool($datos['mercadopago_use_checkout_bricks']),
+            ]);
+        }
+
         if ($this->toBool($datos['mercadopago_activo'] ?? false)) {
             $mpConfig = [];
             if (! empty($datos['mercadopago_access_token'])) {
@@ -205,9 +212,14 @@ class PlataformaConfigService
             ? $this->toBool($datos['correo_verificacion_obligatoria'])
             : (bool) config('correo.verificacion_obligatoria', true);
 
+        $mpUseBricks = array_key_exists('mercadopago_use_checkout_bricks', $datos)
+            ? $this->toBool($datos['mercadopago_use_checkout_bricks'])
+            : (bool) $base['mp_use_bricks'];
+
         return [
             'pagos' => [
                 'mercadopago_activo' => $mpActivoDb,
+                'use_checkout_bricks' => $mpUseBricks,
                 'mercadopago_modo' => $mpModoDb !== '' ? $mpModoDb : (string) $base['mp_modo'],
                 'mercadopago_public_key' => $mpPublicDb !== '' ? $mpPublicDb : $mpPublicEnv,
                 'has_access_token' => $mpTokenDb !== '',
@@ -259,6 +271,15 @@ class PlataformaConfigService
     public function guardarPagos(array $data, string $actor): void
     {
         $this->guardarClave('mercadopago_activo', 'pagos', ! empty($data['mercadopago_activo']) ? '1' : '0', false, $actor);
+        if (array_key_exists('use_checkout_bricks', $data)) {
+            $this->guardarClave(
+                'mercadopago_use_checkout_bricks',
+                'pagos',
+                ! empty($data['use_checkout_bricks']) ? '1' : '0',
+                false,
+                $actor
+            );
+        }
         $this->guardarClave('mercadopago_modo', 'pagos', (string) ($data['mercadopago_modo'] ?? 'produccion'), false, $actor);
         $this->guardarClave('mercadopago_public_key', 'pagos', trim((string) ($data['mercadopago_public_key'] ?? '')), false, $actor);
 

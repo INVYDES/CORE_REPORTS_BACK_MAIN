@@ -3,31 +3,52 @@
 namespace App\Support;
 
 /**
- * Referencia externa de Mercado Pago: "CS-{licenciaId}-{dependenciaId}".
+ * Referencias externas de Mercado Pago soportadas por cReport:
+ *  - Checkout Pro / legado: "CS-{licenciaId}-{dependenciaId}"
+ *  - Checkout Bricks:       "dep_{dependenciaId}_plan_{planId}_{periodo}"
  */
 final class PagoReferencia
 {
+    public static function bricks(int $dependenciaId, int $planId, string $periodo): string
+    {
+        $periodoNorm = $periodo === 'anual' ? 'anual' : 'mensual';
+
+        return "dep_{$dependenciaId}_plan_{$planId}_{$periodoNorm}";
+    }
+
     /**
-     * @return array{licencia: int, dependencia: int}|null
+     * @return array{licencia: int, dependencia: int, periodo?: string}|null
      */
     public static function parsear(?string $referencia): ?array
     {
-        $referencia = (string) $referencia;
+        $referencia = trim((string) $referencia);
 
-        if (! str_starts_with($referencia, 'CS-')) {
+        if ($referencia === '') {
             return null;
         }
 
-        $partes = explode('-', $referencia);
-
-        if (count($partes) !== 3 || ! ctype_digit($partes[1]) || ! ctype_digit($partes[2])) {
-            return null;
+        // Formato Checkout Bricks: dep_{dependencia_id}_plan_{plan_id}_{periodo}
+        if (preg_match('/^dep_(\d+)_plan_(\d+)_(mensual|anual)$/', $referencia, $m) === 1) {
+            return [
+                'dependencia' => (int) $m[1],
+                'licencia' => (int) $m[2],
+                'periodo' => $m[3],
+            ];
         }
 
-        return [
-            'licencia' => (int) $partes[1],
-            'dependencia' => (int) $partes[2],
-        ];
+        // Formato Checkout Pro / legado: CS-{licenciaId}-{dependenciaId}
+        if (str_starts_with($referencia, 'CS-')) {
+            $partes = explode('-', $referencia);
+
+            if (count($partes) === 3 && ctype_digit($partes[1]) && ctype_digit($partes[2])) {
+                return [
+                    'licencia' => (int) $partes[1],
+                    'dependencia' => (int) $partes[2],
+                ];
+            }
+        }
+
+        return null;
     }
 
     /**

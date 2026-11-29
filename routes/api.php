@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\HistoryController;
 use App\Http\Controllers\Api\LicenciaController;
 use App\Http\Controllers\Api\MaterialController;
 use App\Http\Controllers\Api\NotificacionController;
+use App\Http\Controllers\Api\PagosBricksController;
 use App\Http\Controllers\Api\PlataformaController;
 use App\Http\Controllers\Api\PublicTicketController;
 use App\Http\Controllers\Api\ReporteController;
@@ -80,6 +81,15 @@ Route::prefix('v1')->group(function () {
         Route::post('licencias/comprar-mercadopago', [LicenciaController::class, 'comprarLicenciaMercadoPagoToken']);
         Route::post('licencias/{licencia}/comprar-mercadopago', [LicenciaController::class, 'comprarLicenciaMercadoPago']);
         Route::get('licencias/verificar-pago/{paymentId}', [LicenciaController::class, 'verificarPagoMercadoPago']);
+
+        // Checkout Bricks (Payment Brick + Status Screen Brick) coexistiendo con Checkout Pro
+        Route::get('pagos/bricks/config', [PagosBricksController::class, 'config']);
+        Route::post('pagos/bricks/inicializar', [PagosBricksController::class, 'inicializar'])
+            ->middleware('throttle:api-write');
+        Route::post('pagos/bricks/procesar', [PagosBricksController::class, 'procesar'])
+            ->middleware('throttle:api-write');
+        Route::post('pagos/bricks_procesar_pago', [PagosBricksController::class, 'procesar'])
+            ->middleware('throttle:api-write');
     });
 
     // Panel de configuraciones de plataforma (independiente de SuperAdmin y empresas)
