@@ -41,10 +41,10 @@ class CoreReportsSeeder extends Seeder
         }
 
         $users = [
-            ['numero_empleado' => 'EMP001', 'rol' => 1, 'nombre' => 'Admin', 'apellidos' => 'Tecnico', 'email' => 'admin.tec@core.com'],
-            ['numero_empleado' => 'EMP002', 'rol' => 2, 'nombre' => 'Admin', 'apellidos' => 'Comercial', 'email' => 'admin.com@core.com'],
-            ['numero_empleado' => 'EMP003', 'rol' => 3, 'nombre' => 'Juan', 'apellidos' => 'Tecnico', 'email' => 'tecnico@core.com'],
-            ['numero_empleado' => 'EMP004', 'rol' => 0, 'nombre' => 'Cliente', 'apellidos' => 'Demo', 'email' => 'cliente@core.com'],
+            ['numero_empleado' => $dep->id.'000', 'rol' => 1, 'nombre' => 'Admin', 'apellidos' => 'Tecnico', 'email' => 'admin.tec@core.com'],
+            ['numero_empleado' => $dep->id.'001', 'rol' => 2, 'nombre' => 'Admin', 'apellidos' => 'Comercial', 'email' => 'admin.com@core.com'],
+            ['numero_empleado' => $dep->id.'002', 'rol' => 3, 'nombre' => 'Juan', 'apellidos' => 'Tecnico', 'email' => 'tecnico@core.com'],
+            ['numero_empleado' => $dep->id.'003', 'rol' => 0, 'nombre' => 'Cliente', 'apellidos' => 'Demo', 'email' => 'cliente@core.com'],
         ];
         foreach ($users as $u) {
             Usuario::updateOrCreate(['email' => $u['email']], array_merge($u, [
