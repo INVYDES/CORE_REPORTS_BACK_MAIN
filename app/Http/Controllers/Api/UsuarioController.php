@@ -99,6 +99,8 @@ class UsuarioController extends Controller
             $transferirAdmin = false;
 
             if ($dep) {
+                $limiteTecnicos = app(LicenciaService::class)->limiteTecnicos($dep);
+
                 if ($esNuevoAdmin) {
                     $error = $this->errorLimiteAdmins($dep);
                     if ($error !== null) {
@@ -119,27 +121,27 @@ class UsuarioController extends Controller
                         }
 
                         // El coordinador anterior pasará a Técnico: validar que exista cupo de técnicos
-                        if (! empty($dep->limite_usuarios) && $dep->limite_usuarios > 0) {
+                        if ($limiteTecnicos > 0) {
                             $conteoTecnicos = Usuario::where('dependencia_id', $depId)
                                 ->whereNotIn('rol', $rolesAdmin)
                                 ->count();
-                            if ($conteoTecnicos >= $dep->limite_usuarios) {
+                            if ($conteoTecnicos >= $limiteTecnicos) {
                                 return response()->json([
-                                    'message' => 'No hay cupo libre de técnicos para convertir al coordinador actual en técnico (' . $dep->limite_usuarios . ' máx). Edita a un técnico existente para transferirle el rol de Coordinador.',
+                                    'message' => 'No hay cupo libre de técnicos para convertir al coordinador actual en técnico (' . $limiteTecnicos . ' máx). Edita a un técnico existente para transferirle el rol de Coordinador.',
                                 ], 422);
                             }
                         }
 
                         $transferirAdmin = true;
                     }
-                } elseif (! empty($dep->limite_usuarios) && $dep->limite_usuarios > 0) {
+                } elseif ($limiteTecnicos > 0) {
                     // El límite de usuarios de la licencia aplica solo a técnicos/operativos (excluyendo administradores).
                     $conteoTecnicos = Usuario::where('dependencia_id', $depId)
                         ->whereNotIn('rol', $rolesAdmin)
                         ->count();
-                    if ($conteoTecnicos >= $dep->limite_usuarios) {
+                    if ($conteoTecnicos >= $limiteTecnicos) {
                         return response()->json([
-                            'message' => 'Límite de técnicos alcanzado para tu empresa (' . $dep->limite_usuarios . ' máx; el administrador no cuenta en este límite).',
+                            'message' => 'Límite de técnicos alcanzado para tu empresa (' . $limiteTecnicos . ' máx; el coordinador no cuenta en este límite).',
                         ], 422);
                     }
                 }
@@ -349,13 +351,14 @@ class UsuarioController extends Controller
                         return response()->json(['message' => $msg, 'errors' => ['rol' => [$msg]]], 422);
                     }
 
-                    if ($dep && ! empty($dep->limite_usuarios) && $dep->limite_usuarios > 0) {
+                    $limiteTecnicos = $dep ? app(LicenciaService::class)->limiteTecnicos($dep) : 0;
+                    if ($dep && $limiteTecnicos > 0) {
                         $conteoTecnicos = Usuario::where('dependencia_id', $dep->id)
                             ->whereNotIn('rol', $rolesAdmin)
                             ->whereKeyNot($usuario->id)
                             ->count();
-                        if ($conteoTecnicos >= $dep->limite_usuarios) {
-                            $msg = 'Límite de técnicos alcanzado para tu empresa (' . $dep->limite_usuarios . ' máx).';
+                        if ($conteoTecnicos >= $limiteTecnicos) {
+                            $msg = 'Límite de técnicos alcanzado para tu empresa (' . $limiteTecnicos . ' máx).';
 
                             return response()->json(['message' => $msg, 'errors' => ['rol' => [$msg]]], 422);
                         }

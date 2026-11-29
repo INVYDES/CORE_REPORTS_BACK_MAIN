@@ -55,8 +55,34 @@ class LimiteAdminsPlanTest extends TestCase
     {
         $this->assertSame(1, LicenciaService::adminsParaUsuarios(2));
         $this->assertSame(1, LicenciaService::adminsParaUsuarios(5));
-        $this->assertSame(2, LicenciaService::adminsParaUsuarios(10));
-        $this->assertSame(5, LicenciaService::adminsParaUsuarios(30));
+        $this->assertSame(1, LicenciaService::adminsParaUsuarios(10));
+        $this->assertSame(1, LicenciaService::adminsParaUsuarios(30));
+    }
+
+    public function test_plan_trial_siempre_limita_a_2_tecnicos_incluso_con_limite_antiguo_en_bd(): void
+    {
+        $dep = Dependencia::create([
+            'nombre' => 'Empresa Trial Antigua',
+            'tipo_licencia' => 'trial',
+            'fecha_expiracion' => '2028-05-20',
+            'limite_usuarios' => 10,
+            'limite_admins' => 1,
+            'limite_reportes_mensuales' => 100,
+            'activa' => true,
+        ]);
+        $admin = $this->usuario($dep, Usuario::ROLE_ADMIN_TEC);
+
+        $this->assertSame(2, app(LicenciaService::class)->limiteTecnicos($dep));
+
+        $this->actingAs($admin, 'sanctum')
+            ->getJson('/api/v1/empresa')
+            ->assertOk()
+            ->assertJsonPath('limiteUsuarios', 2)
+            ->assertJsonPath('limite_usuarios', 2);
+
+        $this->alta($admin, Usuario::ROLE_TECNICO)->assertCreated();
+        $this->alta($admin, Usuario::ROLE_TECNICO)->assertCreated();
+        $this->alta($admin, Usuario::ROLE_TECNICO)->assertStatus(422);
     }
 
     public function test_catalogo_expone_admins_por_plan(): void

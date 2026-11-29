@@ -584,15 +584,21 @@ class ConfigPanelController extends Controller
         }
 
         if (Schema::hasTable('migrations')) {
-            try {
-                if (DB::table('migrations')->where('migration', '2026_11_29_000003_update_role_limits_on_licencias')->doesntExist()) {
-                    Artisan::call('migrate', [
-                        '--path' => 'database/migrations/2026_11_29_000003_update_role_limits_on_licencias.php',
-                        '--force' => true,
-                    ]);
+            $migracionesPendientes = [
+                '2026_11_29_000003_update_role_limits_on_licencias' => 'database/migrations/2026_11_29_000003_update_role_limits_on_licencias.php',
+                '2026_11_29_000004_sync_trial_dependencias_limit' => 'database/migrations/2026_11_29_000004_sync_trial_dependencias_limit.php',
+            ];
+            foreach ($migracionesPendientes as $nombre => $ruta) {
+                try {
+                    if (DB::table('migrations')->where('migration', $nombre)->doesntExist()) {
+                        Artisan::call('migrate', [
+                            '--path' => $ruta,
+                            '--force' => true,
+                        ]);
+                    }
+                } catch (\Throwable $e) {
+                    Log::warning('No se pudo ejecutar migración ' . $nombre, ['error' => $e->getMessage()]);
                 }
-            } catch (\Throwable $e) {
-                Log::warning('No se pudo ejecutar migración de límites de roles', ['error' => $e->getMessage()]);
             }
         }
 

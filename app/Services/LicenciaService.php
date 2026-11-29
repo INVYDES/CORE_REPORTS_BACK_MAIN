@@ -38,7 +38,25 @@ class LicenciaService
     /** Límite de administradores vigente de una empresa. */
     public function limiteAdmins(Dependencia $dependencia): int
     {
-        return (int) ($dependencia->limite_admins ?: self::adminsParaUsuarios((int) ($dependencia->limite_usuarios ?? 2)));
+        return (int) ($dependencia->limite_admins ?: self::adminsParaUsuarios($this->limiteTecnicos($dependencia)));
+    }
+
+    /**
+     * Límite efectivo de técnicos (usuarios operativos) vigente de una empresa.
+     * El administrador no cuenta contra este límite.
+     * Para el plan gratuito/libre (`trial`), el límite es siempre 2 técnicos.
+     */
+    public function limiteTecnicos(Dependencia $dependencia): int
+    {
+        if ((bool) ($dependencia->es_plataforma ?? false)) {
+            return max(1, (int) ($dependencia->limite_usuarios ?: 99999));
+        }
+
+        if (($dependencia->tipo_licencia ?? 'trial') === 'trial') {
+            return 2;
+        }
+
+        return max(1, (int) ($dependencia->limite_usuarios ?: 2));
     }
 
     /**

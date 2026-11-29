@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Dependencia;
 use App\Models\Usuario;
+use App\Services\LicenciaService;
 use App\Services\UploadStorageService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -121,8 +122,8 @@ class EmpresaController extends Controller
                 'activa' => true,
                 'fechaRegistro' => null,
                 'created_at' => null,
-                'limiteUsuarios' => 10,
-                'limite_usuarios' => 10,
+                'limiteUsuarios' => 2,
+                'limite_usuarios' => 2,
                 'logo' => null,
             ];
 
@@ -766,6 +767,8 @@ class EmpresaController extends Controller
             $slug = 'empresa-' . $id;
         }
 
+        $limiteTecnicos = app(LicenciaService::class)->limiteTecnicos($e);
+
         return [
             'id' => (int) $id,
             'idDependencia' => (int) $id,
@@ -787,8 +790,8 @@ class EmpresaController extends Controller
             'activa' => (bool) ($e->activa ?? true),
             'fechaRegistro' => $fechaRegStr,
             'created_at' => $fechaRegStr,
-            'limiteUsuarios' => (int) ($e->limite_usuarios ?? 10),
-            'limite_usuarios' => (int) ($e->limite_usuarios ?? 10),
+            'limiteUsuarios' => $limiteTecnicos,
+            'limite_usuarios' => $limiteTecnicos,
             'logo' => $this->resolveLogoUrl($e),
         ];
     }

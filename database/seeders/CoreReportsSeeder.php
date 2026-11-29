@@ -26,7 +26,7 @@ class CoreReportsSeeder extends Seeder
 
         $dep = Dependencia::firstOrCreate(['nombre' => 'Automotriz del Bajío S.A. de C.V.'], [
             'rfc' => 'ABA-100520-H52', 'tipo_licencia' => 'trial', 'fecha_expiracion' => '2028-05-20',
-            'limite_usuarios' => 10, 'limite_reportes_mensuales' => 100,
+            'limite_usuarios' => 2, 'limite_reportes_mensuales' => 100,
             'correo_contacto' => 'contacto@autobajio.com', 'correo_reportes' => 'sistemas@autobajio.com',
             'telefono' => '442-123-4567', 'datos_facturacion' => 'Parque Industrial', 'activa' => true,
         ]);
