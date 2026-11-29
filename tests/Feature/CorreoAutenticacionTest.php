@@ -76,6 +76,24 @@ class CorreoAutenticacionTest extends TestCase
         });
     }
 
+    public function test_superadmin_sin_verificar_inicia_sesion_sin_pasar_por_verificacion(): void
+    {
+        Mail::fake();
+        $usuario = $this->usuario($this->dependencia());
+        $usuario->update(['rol' => 4]);
+
+        $this->postJson('/api/v1/login', [
+            'email' => $usuario->email,
+            'password' => 'password123',
+        ])
+            ->assertOk()
+            ->assertJsonStructure(['user', 'token'])
+            ->assertJsonMissingPath('requiere_verificacion');
+
+        $this->assertNull($usuario->fresh()->email_verified_at);
+        Mail::assertNotSent(VerificacionCuentaMail::class);
+    }
+
     public function test_codigo_de_seis_digitos_verifica_la_cuenta_y_emite_token(): void
     {
         Mail::fake();

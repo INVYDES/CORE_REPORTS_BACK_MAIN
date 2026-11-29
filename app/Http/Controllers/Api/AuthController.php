@@ -58,7 +58,11 @@ class AuthController extends Controller
             return response()->json(['message' => 'Cuenta desactivada. Contacta al administrador.'], 403);
         }
 
-        if (config('correo.verificacion_obligatoria') && ! $user->correoVerificado()) {
+        if (
+            config('correo.verificacion_obligatoria')
+            && ! $user->correoVerificado()
+            && ! $user->rol_enum->isSuperAdmin()
+        ) {
             $resultado = $this->verificaciones->solicitar($user, $request, true);
 
             return response()->json([
