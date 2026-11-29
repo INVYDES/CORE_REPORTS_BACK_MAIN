@@ -7,6 +7,7 @@ return [
         'token' => env('MERCADOPAGO_ACCESS_TOKEN'),
         'public_key' => env('MERCADOPAGO_PUBLIC_KEY'),
         'webhook_secret' => env('MERCADOPAGO_WEBHOOK_SECRET'),
+        'modo' => env('MERCADOPAGO_MODO', 'produccion'),
     ],
 
     // ── Frontend (back_urls de la pasarela) ──────────────────────────────

@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\AnalyticsController;
 use App\Http\Controllers\Api\AreaController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\ConfigPanelController;
 use App\Http\Controllers\Api\ConfiguracionPagosController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\DependenciaController;
@@ -79,6 +80,29 @@ Route::prefix('v1')->group(function () {
         Route::post('licencias/comprar-mercadopago', [LicenciaController::class, 'comprarLicenciaMercadoPagoToken']);
         Route::post('licencias/{licencia}/comprar-mercadopago', [LicenciaController::class, 'comprarLicenciaMercadoPago']);
         Route::get('licencias/verificar-pago/{paymentId}', [LicenciaController::class, 'verificarPagoMercadoPago']);
+    });
+
+    // Panel de configuraciones de plataforma (independiente de SuperAdmin y empresas)
+    Route::prefix('config-panel')->group(function () {
+        Route::get('estado', [ConfigPanelController::class, 'estado']);
+        Route::post('login', [ConfigPanelController::class, 'login'])
+            ->middleware('throttle:config-panel-auth');
+
+        // Solo accesible con token temporal tras el acceso inicial de un solo uso
+        Route::post('completar-registro', [ConfigPanelController::class, 'completarRegistroInicial'])
+            ->middleware(['throttle:config-panel-auth', 'config_panel:setup']);
+
+        // Rutas protegidas con sesión definitiva del panel de configuraciones
+        Route::middleware('config_panel:session')->group(function () {
+            Route::get('me', [ConfigPanelController::class, 'me']);
+            Route::post('logout', [ConfigPanelController::class, 'logout']);
+            Route::put('cuenta/password', [ConfigPanelController::class, 'cambiarPassword']);
+            Route::get('configuracion', [ConfigPanelController::class, 'obtenerConfiguracion']);
+            Route::put('pagos', [ConfigPanelController::class, 'guardarPagos']);
+            Route::post('pagos/probar', [ConfigPanelController::class, 'probarPagos']);
+            Route::put('correo', [ConfigPanelController::class, 'guardarCorreo']);
+            Route::post('correo/probar', [ConfigPanelController::class, 'probarCorreo']);
+        });
     });
 
     // Panel de plataforma: solo SUPER_ADMIN

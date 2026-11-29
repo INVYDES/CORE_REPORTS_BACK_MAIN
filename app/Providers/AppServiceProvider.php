@@ -47,6 +47,10 @@ class AppServiceProvider extends ServiceProvider
         \App\Models\Servicio::observe(\App\Observers\ServicioObserver::class);
 
         $this->registerRateLimiters();
+
+        // Aplica configuraciones de pagos (Mercado Pago) y correo SMTP guardadas en BD.
+        // Seguro ante migraciones pendientes o entornos sin BD inicializada.
+        $this->app->make(\App\Services\PlataformaConfigService::class)->aplicarEnRuntime();
     }
 
     private function registerRateLimiters(): void
@@ -95,6 +99,16 @@ class AppServiceProvider extends ServiceProvider
         // Escrituras genéricas API: 120 por minuto por usuario/IP
         RateLimiter::for('api-write', function (Request $request) {
             return Limit::perMinute(120)->by($request->user()?->id ?: $request->ip());
+        });
+
+        // Panel independiente de configuraciones: 5 intentos por minuto por IP+usuario
+        RateLimiter::for('config-panel-auth', function (Request $request) {
+            $key = strtolower(trim((string) $request->input('usuario', '')));
+
+            return [
+                Limit::perMinute(5)->by('cfg-auth:'.$request->ip().':'.$key),
+                Limit::perMinute(25)->by('cfg-auth-ip:'.$request->ip()),
+            ];
         });
     }
 }

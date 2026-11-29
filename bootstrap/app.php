@@ -17,6 +17,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'dependencia' => \App\Http\Middleware\ResolveDependencia::class,
             'licencia' => \App\Http\Middleware\CheckLicencia::class,
             'superadmin' => \App\Http\Middleware\EnsureSuperAdmin::class,
+            'config_panel' => \App\Http\Middleware\EnsureConfigPanelAuth::class,
         ]);
         $middleware->throttleApi('60,1');
         $middleware->append(\App\Http\Middleware\SecurityHeaders::class);
