@@ -368,7 +368,7 @@ class TicketController extends Controller
                 ->orderBy('nombre', 'asc')
                 ->get()
                 ->map(function ($u) use ($idEmpresa) {
-                    $numEmp = $u->numero_empleado ?: ('EMP-'.$idEmpresa.str_pad((string) $u->id, 3, '0', STR_PAD_LEFT));
+                    $numEmp = $u->numero_empleado ?: ($idEmpresa.str_pad((string) $u->id, 3, '0', STR_PAD_LEFT));
 
                     return [
                         'id' => $u->id,

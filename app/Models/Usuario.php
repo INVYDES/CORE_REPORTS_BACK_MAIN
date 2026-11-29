@@ -122,6 +122,59 @@ class Usuario extends Authenticatable
         return $this->rol === RolUsuario::Tecnico->value;
     }
 
+    /**
+     * Genera automáticamente el código de acceso ("Usuario", almacenado en `numero_empleado`):
+     *  - Primeros dígitos: identificador único del cliente (`dependencia_id`), ej. 11.
+     *  - Siguientes 3 dígitos: consecutivo interno del cliente:
+     *      - Admin inicial de cuenta nueva: `{dependencia_id}000` (ej. 11000)
+     *      - Técnicos/usuarios subsecuentes: `{dependencia_id}001`, `{dependencia_id}002`, ... (ej. 11001, 11002)
+     * Nunca reutiliza códigos de usuarios archivados (`withTrashed`) y garantiza unicidad global.
+     */
+    public static function generarCodigoUsuario(int $dependenciaId, bool $esAdminInicial = false): string
+    {
+        // Serializar la generación por empresa dentro de la transacción activa
+        Dependencia::withoutGlobalScopes()->whereKey($dependenciaId)->lockForUpdate()->first();
+
+        $prefix = (string) $dependenciaId;
+
+        if ($esAdminInicial) {
+            $codigoInicial = $prefix . '000';
+            $existe = self::withTrashed()
+                ->whereRaw('LOWER(numero_empleado) = ?', [mb_strtolower($codigoInicial)])
+                ->exists();
+            if (! $existe) {
+                return $codigoInicial;
+            }
+        }
+
+        $existentes = self::withTrashed()
+            ->where('dependencia_id', $dependenciaId)
+            ->whereNotNull('numero_empleado')
+            ->pluck('numero_empleado');
+
+        $pattern = '/^' . preg_quote($prefix, '/') . '(\d{3,})$/';
+        $maxSeq = 0;
+        foreach ($existentes as $ne) {
+            $valor = trim((string) $ne);
+            if (preg_match($pattern, $valor, $m) === 1) {
+                $seq = (int) $m[1];
+                if ($seq > $maxSeq) {
+                    $maxSeq = $seq;
+                }
+            }
+        }
+
+        $nextSeq = max(1, $maxSeq + 1);
+        do {
+            $codigo = $prefix . str_pad((string) $nextSeq, 3, '0', STR_PAD_LEFT);
+            $nextSeq++;
+        } while (self::withTrashed()
+            ->whereRaw('LOWER(numero_empleado) = ?', [mb_strtolower($codigo)])
+            ->exists());
+
+        return $codigo;
+    }
+
     public function isCliente(): bool
     {
         return $this->rol === RolUsuario::Cliente->value;

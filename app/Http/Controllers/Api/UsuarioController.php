@@ -70,25 +70,7 @@ class UsuarioController extends Controller
                 'rol' => 'required|integer|in:1,2,3',
                 'confirmar_cambio_admin' => 'sometimes|boolean',
                 'password_admin' => 'sometimes|nullable|string|max:200',
-                'numero_empleado' => [
-                    'nullable',
-                    'string',
-                    'max:50',
-                    'regex:/^(?=.*\d)[A-Za-z0-9][A-Za-z0-9._-]{2,49}$/',
-                    function (string $attribute, mixed $value, \Closure $fail): void {
-                        $numero = trim((string) $value);
-                        if ($numero === '') {
-                            return;
-                        }
-                        $existe = Usuario::withTrashed()
-                            ->whereRaw('LOWER(numero_empleado) = ?', [mb_strtolower($numero)])
-                            ->exists();
-                        if ($existe) {
-                            $fail('Ese ID de empleado ya está en uso. Elige otro.');
-                        }
-                    },
-                ],
-            ], ['numero_empleado.regex' => 'El ID de empleado debe empezar con letra o número, incluir al menos un número y solo usar letras, números, puntos, guiones o guiones bajos.']);
+            ]);
 
             // Obtener la dependencia de manera segura
             $depId = (int) $user->dependencia_id;
@@ -147,38 +129,16 @@ class UsuarioController extends Controller
                 }
             }
 
-            // Generar número de empleado si no viene especificado
-            $numeroEmpleado = ! empty($data['numero_empleado']) ? trim($data['numero_empleado']) : null;
-            if (empty($numeroEmpleado)) {
-                $prefix = 'EMP-' . $depId;
-                $existing = Usuario::where('dependencia_id', $depId)
-                    ->where('numero_empleado', 'LIKE', $prefix . '%')
-                    ->pluck('numero_empleado');
-                $maxNum = 0;
-                foreach ($existing as $ne) {
-                    $sub = substr((string) $ne, strlen($prefix));
-                    $val = (int) $sub;
-                    if ($val > $maxNum) {
-                        $maxNum = $val;
-                    }
-                }
-                // El ID se usa para iniciar sesión: debe ser único entre todas las
-                // empresas (p. ej. EMP-1 + 1001 y EMP-11 + 001 coinciden).
-                do {
-                    $maxNum++;
-                    $numeroEmpleado = $prefix . str_pad((string) $maxNum, 3, '0', STR_PAD_LEFT);
-                } while (Usuario::withTrashed()
-                    ->whereRaw('LOWER(numero_empleado) = ?', [mb_strtolower($numeroEmpleado)])
-                    ->exists());
-            }
-
-            $usuario = DB::transaction(function () use ($data, $rolFinal, $numeroEmpleado, $depId, $transferirAdmin, $rolesAdmin): Usuario {
+            // El usuario de acceso (`numero_empleado`) siempre es automático: {id_cliente}{consecutivo 3 dígitos} (ej. 11001, 11002...)
+            $usuario = DB::transaction(function () use ($data, $rolFinal, $depId, $transferirAdmin, $rolesAdmin): Usuario {
                 if ($transferirAdmin) {
                     // Convertir al coordinador anterior automáticamente en Técnico
                     Usuario::where('dependencia_id', $depId)
                         ->whereIn('rol', $rolesAdmin)
                         ->update(['rol' => Usuario::ROLE_TECNICO]);
                 }
+
+                $codigoUsuario = Usuario::generarCodigoUsuario($depId, false);
 
                 return Usuario::create([
                     'nombre' => $data['nombre'],
@@ -187,7 +147,7 @@ class UsuarioController extends Controller
                     'email_verified_at' => now(),
                     'password' => Hash::make($data['password']),
                     'rol' => $rolFinal,
-                    'numero_empleado' => $numeroEmpleado,
+                    'numero_empleado' => $codigoUsuario,
                     'dependencia_id' => $depId,
                     'estado' => true,
                 ]);
@@ -250,34 +210,6 @@ class UsuarioController extends Controller
                 'confirmar_cambio_admin' => 'sometimes|boolean',
                 'password_admin' => 'sometimes|nullable|string|max:200',
                 'estado' => 'sometimes|boolean',
-                'numero_empleado' => [
-                    'sometimes',
-                    'nullable',
-                    'string',
-                    'max:50',
-                    // El formulario reenvía el ID actual: solo se exige el formato
-                    // nuevo si cambia, para no bloquear la edición de IDs antiguos.
-                    function (string $attribute, mixed $value, \Closure $fail) use ($usuario): void {
-                        $nuevo = trim((string) $value);
-                        if ($nuevo === '') {
-                            return;
-                        }
-                        if ($nuevo !== trim((string) $usuario->numero_empleado)) {
-                            if (! preg_match('/^(?=.*\d)[A-Za-z0-9][A-Za-z0-9._-]{2,49}$/', $nuevo)) {
-                                $fail('El ID de empleado debe empezar con letra o número, incluir al menos un número y solo usar letras, números, puntos, guiones o guiones bajos.');
-
-                                return;
-                            }
-                        }
-                        $existe = Usuario::withTrashed()
-                            ->whereRaw('LOWER(numero_empleado) = ?', [mb_strtolower($nuevo)])
-                            ->whereKeyNot($usuario->id)
-                            ->exists();
-                        if ($existe) {
-                            $fail('Ese ID de empleado ya está en uso. Elige otro.');
-                        }
-                    },
-                ],
             ]);
 
             // No se puede desactivar al último administrador de la dependencia

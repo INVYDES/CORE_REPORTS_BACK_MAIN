@@ -47,9 +47,9 @@ class AuthController extends Controller
         // Toda cuenta, sin excepción, debe validar su contraseña con Hash::check.
         if (! $user || ! Hash::check($credentials['password'], $user->password)) {
             return response()->json([
-                'message' => 'Credenciales incorrectas. Verifica tu correo o ID de empleado y contraseña.',
+                'message' => 'Credenciales incorrectas. Verifica tu correo o usuario y contraseña.',
                 'errors' => [
-                    'email' => ['Credenciales incorrectas. Verifica tu correo o ID de empleado y contraseña.'],
+                    'email' => ['Credenciales incorrectas. Verifica tu correo o usuario y contraseña.'],
                 ],
             ], 401);
         }
@@ -172,9 +172,6 @@ class AuthController extends Controller
             'planType' => 'plan',
         ]);
 
-        // La regla NumeroEmpleadoUnico ya validó la unicidad sin distinguir mayúsculas.
-        $numeroEmpleado = trim((string) ($data['numeroEmpleado'] ?? ''));
-
         if (! empty($data['licenciaToken'])) {
             $licencia = $this->licencias->resolverTokenLicencia($data['licenciaToken']);
 
@@ -203,7 +200,7 @@ class AuthController extends Controller
         $maxUsuarios = (int) ($licencia->max_usuarios ?? 2);
         $maxReportes = (int) ($licencia->max_reportes_mensuales ?? 999999);
 
-        $dependencia = DB::transaction(function () use ($data, $licencia, $esGratuito, $tipoDependencia, $maxUsuarios, $maxReportes, $numeroEmpleado) {
+        $dependencia = DB::transaction(function () use ($data, $licencia, $esGratuito, $tipoDependencia, $maxUsuarios, $maxReportes) {
             $dep = Dependencia::create([
                 'nombre' => $data['companyName'],
                 'rfc' => $data['rfc'] ?? null,
@@ -234,20 +231,11 @@ class AuthController extends Controller
                 $this->licencias->iniciarPruebaLicencia($dep, $licencia, 'registro');
             }
 
-            $empleadoId = $numeroEmpleado;
-            if ($empleadoId === '') {
-                $baseId = 'ADM-'.$dep->id;
-                $empleadoId = $baseId;
-                $sufijo = 2;
-                while (Usuario::withTrashed()->whereRaw('LOWER(numero_empleado) = ?', [mb_strtolower($empleadoId)])->exists()) {
-                    $empleadoId = $baseId.'-'.$sufijo;
-                    $sufijo++;
-                }
-            }
+            // El usuario de acceso del administrador inicial siempre es automático: {id_cliente}000 (ej. 11000).
+            $empleadoId = Usuario::generarCodigoUsuario((int) $dep->id, true);
 
             $user = Usuario::create([
                 'dependencia_id' => $dep->id,
-                // Si el cliente no envía ID se genera uno derivado del id de la empresa.
                 'numero_empleado' => $empleadoId,
                 'rol' => 2, // Admin comercial: fijo, nunca del input
                 'nombre' => $data['firstName'],

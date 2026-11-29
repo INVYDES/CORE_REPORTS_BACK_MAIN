@@ -27,7 +27,7 @@ class LoginRequest extends FormRequest
                         && preg_match('/\d/', $identifier) === 1;
 
                     if (! $isEmail && ! $isEmployeeId) {
-                        $fail('Ingresa un correo electrónico válido o un ID de empleado válido.');
+                        $fail('Ingresa un correo electrónico válido o un usuario válido (ej. 11001).');
                     }
                 },
             ],
@@ -38,7 +38,7 @@ class LoginRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'email.required' => 'El correo electrónico o ID de empleado es obligatorio',
+            'email.required' => 'El correo electrónico o usuario es obligatorio',
             'password.required' => 'La contraseña es obligatoria',
         ];
     }
