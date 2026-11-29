@@ -90,22 +90,26 @@ class UsuarioController extends Controller
             // Obtener la dependencia de manera segura
             $depId = (int) $user->dependencia_id;
             $dep = $user->dependencia ?? Dependencia::find($depId);
+            $rolesAdmin = [Usuario::ROLE_ADMIN_TEC, Usuario::ROLE_ADMIN_COM];
+            $esNuevoAdmin = in_array((int) $data['rol'], $rolesAdmin, true);
 
-            // Validar límite si la empresa tiene límite configurado
-            if ($dep && ! empty($dep->limite_usuarios) && $dep->limite_usuarios > 0) {
-                $conteoUsuarios = Usuario::where('dependencia_id', $depId)->count();
-                if ($conteoUsuarios >= $dep->limite_usuarios) {
-                    return response()->json([
-                        'message' => 'Límite de usuarios alcanzado para tu empresa (' . $dep->limite_usuarios . ' máx).'
-                    ], 422);
-                }
-            }
-
-            // Reparto del plan: solo N administradores, el resto técnicos.
-            if ($dep && in_array((int) $data['rol'], [Usuario::ROLE_ADMIN_TEC, Usuario::ROLE_ADMIN_COM], true)) {
-                $error = $this->errorLimiteAdmins($dep);
-                if ($error !== null) {
-                    return response()->json(['message' => $error, 'errors' => ['rol' => [$error]]], 422);
+            if ($dep) {
+                if ($esNuevoAdmin) {
+                    // El administrador se valida contra su propio cupo (1 admin por plan) y no cuenta como técnico.
+                    $error = $this->errorLimiteAdmins($dep);
+                    if ($error !== null) {
+                        return response()->json(['message' => $error, 'errors' => ['rol' => [$error]]], 422);
+                    }
+                } elseif (! empty($dep->limite_usuarios) && $dep->limite_usuarios > 0) {
+                    // El límite de usuarios de la licencia aplica solo a técnicos/operativos (excluyendo administradores).
+                    $conteoTecnicos = Usuario::where('dependencia_id', $depId)
+                        ->whereNotIn('rol', $rolesAdmin)
+                        ->count();
+                    if ($conteoTecnicos >= $dep->limite_usuarios) {
+                        return response()->json([
+                            'message' => 'Límite de técnicos alcanzado para tu empresa (' . $dep->limite_usuarios . ' máx; el administrador no cuenta en este límite).',
+                        ], 422);
+                    }
                 }
             }
 
@@ -237,16 +241,28 @@ class UsuarioController extends Controller
                 }
             }
 
-            // Cambiar a un usuario no administrador a administrador respeta el
-            // límite de administradores del plan.
+            // Cambiar rol respeta los límites independientes: administradores vs técnicos.
             $rolesAdmin = [Usuario::ROLE_ADMIN_TEC, Usuario::ROLE_ADMIN_COM];
-            if (array_key_exists('rol', $data)
-                && in_array((int) $data['rol'], $rolesAdmin, true)
-                && ! in_array((int) $usuario->rol, $rolesAdmin, true)) {
+            if (array_key_exists('rol', $data)) {
+                $nuevoEsAdmin = in_array((int) $data['rol'], $rolesAdmin, true);
+                $actualEsAdmin = in_array((int) $usuario->rol, $rolesAdmin, true);
                 $dep = $usuario->dependencia ?? Dependencia::find($usuario->dependencia_id);
-                $error = $dep ? $this->errorLimiteAdmins($dep, $usuario->id) : null;
-                if ($error !== null) {
-                    return response()->json(['message' => $error, 'errors' => ['rol' => [$error]]], 422);
+
+                if ($nuevoEsAdmin && ! $actualEsAdmin) {
+                    $error = $dep ? $this->errorLimiteAdmins($dep, $usuario->id) : null;
+                    if ($error !== null) {
+                        return response()->json(['message' => $error, 'errors' => ['rol' => [$error]]], 422);
+                    }
+                } elseif (! $nuevoEsAdmin && $actualEsAdmin && $dep && ! empty($dep->limite_usuarios) && $dep->limite_usuarios > 0) {
+                    $conteoTecnicos = Usuario::where('dependencia_id', $dep->id)
+                        ->whereNotIn('rol', $rolesAdmin)
+                        ->whereKeyNot($usuario->id)
+                        ->count();
+                    if ($conteoTecnicos >= $dep->limite_usuarios) {
+                        $msg = 'Límite de técnicos alcanzado para tu empresa (' . $dep->limite_usuarios . ' máx).';
+
+                        return response()->json(['message' => $msg, 'errors' => ['rol' => [$msg]]], 422);
+                    }
                 }
             }
 
@@ -314,7 +330,7 @@ class UsuarioController extends Controller
 
     /**
      * Mensaje de error si la empresa ya tiene todos los administradores que
-     * permite su plan (Gratis y 5 usuarios: 1 · 10 usuarios: 2 · 30 usuarios: 5).
+     * permite su plan (1 administrador por plan, adicional a los técnicos).
      */
     private function errorLimiteAdmins(Dependencia $dep, ?int $excluirId = null): ?string
     {
@@ -330,6 +346,6 @@ class UsuarioController extends Controller
 
         $admins = $limite === 1 ? '1 administrador' : "{$limite} administradores";
 
-        return "Tu plan permite {$admins}; los demás usuarios deben ser técnicos. Mejora tu plan para agregar más administradores.";
+        return "Tu plan permite {$admins} (adicional a tus técnicos); los demás usuarios deben ser técnicos.";
     }
 }

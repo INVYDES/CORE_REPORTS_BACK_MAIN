@@ -10,10 +10,10 @@ use PHPUnit\Framework\TestCase;
 
 class ReportePolicyTest extends TestCase
 {
-    public function test_create_only_tecnico_like(): void
+    public function test_create_only_tecnico(): void
     {
         $p = new ReportePolicy;
-        $this->assertTrue($p->create($this->makeUser(RolUsuario::AdminTec->value)));
+        $this->assertFalse($p->create($this->makeUser(RolUsuario::AdminTec->value)));
         $this->assertTrue($p->create($this->makeUser(RolUsuario::Tecnico->value)));
         $this->assertFalse($p->create($this->makeUser(RolUsuario::AdminCom->value)));
         $this->assertFalse($p->create($this->makeUser(RolUsuario::Cliente->value)));

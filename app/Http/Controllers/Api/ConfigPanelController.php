@@ -564,23 +564,36 @@ class ConfigPanelController extends Controller
      */
     private function asegurarTablas(): bool
     {
-        if (Schema::hasTable('config_panel_usuarios')
+        $tablasConfigListas = Schema::hasTable('config_panel_usuarios')
             && Schema::hasTable('config_panel_tokens')
-            && Schema::hasTable('configuracion_plataforma')) {
-            return true;
+            && Schema::hasTable('configuracion_plataforma');
+
+        if (! $tablasConfigListas) {
+            try {
+                Artisan::call('migrate', [
+                    '--path' => 'database/migrations/2026_11_29_000002_create_config_panel_tables.php',
+                    '--force' => true,
+                ]);
+            } catch (\Throwable $e) {
+                Log::error('Error ejecutando migración automática de config-panel', [
+                    'error' => $e->getMessage(),
+                ]);
+
+                return false;
+            }
         }
 
-        try {
-            Artisan::call('migrate', [
-                '--path' => 'database/migrations/2026_11_29_000002_create_config_panel_tables.php',
-                '--force' => true,
-            ]);
-        } catch (\Throwable $e) {
-            Log::error('Error ejecutando migración automática de config-panel', [
-                'error' => $e->getMessage(),
-            ]);
-
-            return false;
+        if (Schema::hasTable('migrations')) {
+            try {
+                if (DB::table('migrations')->where('migration', '2026_11_29_000003_update_role_limits_on_licencias')->doesntExist()) {
+                    Artisan::call('migrate', [
+                        '--path' => 'database/migrations/2026_11_29_000003_update_role_limits_on_licencias.php',
+                        '--force' => true,
+                    ]);
+                }
+            } catch (\Throwable $e) {
+                Log::warning('No se pudo ejecutar migración de límites de roles', ['error' => $e->getMessage()]);
+            }
         }
 
         return Schema::hasTable('config_panel_usuarios')

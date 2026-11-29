@@ -21,18 +21,12 @@ class LicenciaService
     }
 
     /**
-     * Administradores que permite un plan; el resto de los usuarios son técnicos.
-     * Gratis/5 usuarios: 1 admin · 10 usuarios: 2 admins · 30 usuarios: 5 admins.
-     * Para límites a la medida (Enterprise) se usa 1 admin por cada 6 usuarios.
+     * Administradores que permite un plan (adicionales a los técnicos; el admin no cuenta como técnico).
+     * Libre (2 técnicos), 5, 10 y 30 técnicos: 1 administrador.
      */
     public static function adminsParaUsuarios(int $maxUsuarios): int
     {
-        return match (true) {
-            $maxUsuarios <= 5 => 1,
-            $maxUsuarios <= 10 => 2,
-            $maxUsuarios <= 30 => 5,
-            default => (int) ceil($maxUsuarios / 6),
-        };
+        return $maxUsuarios <= 30 ? 1 : max(1, (int) ceil($maxUsuarios / 30));
     }
 
     /** Límite de administradores de una licencia (columna o regla por defecto). */
@@ -248,13 +242,13 @@ class LicenciaService
     public function catalogoFallback(): array
     {
         return [
-            1 => $this->licenciaFallback(1, 'Gratis', 'trial', 0, null, 0, 2, 999999, 'Sin costo de por vida · 2 usuarios (1 admin + 1 técnico)'),
-            2 => $this->licenciaFallback(2, '5 usuarios - Mensual', 'mensual', 849, null, 30, 5, 999999, 'Hasta 5 usuarios (1 admin + 4 técnicos) · $849 MXN al mes · incluye 1 mes gratis'),
-            3 => $this->licenciaFallback(3, '5 usuarios - Anual', 'anual', 849, 9339, 30, 5, 999999, 'Hasta 5 usuarios (1 admin + 4 técnicos) · $9,339 MXN al año · incluye 1 mes gratis'),
-            4 => $this->licenciaFallback(4, '10 usuarios - Mensual', 'mensual', 1499, null, 30, 10, 999999, 'Hasta 10 usuarios (2 admins + 8 técnicos) · $1,499 MXN al mes · incluye 1 mes gratis'),
-            5 => $this->licenciaFallback(5, '10 usuarios - Anual', 'anual', 1499, 16489, 30, 10, 999999, 'Hasta 10 usuarios (2 admins + 8 técnicos) · $16,489 MXN al año · incluye 1 mes gratis'),
-            6 => $this->licenciaFallback(6, '30 usuarios - Mensual', 'mensual', 4050, null, 30, 30, 999999, 'Hasta 30 usuarios (5 admins + 25 técnicos) · $4,050 MXN al mes · incluye 1 mes gratis'),
-            7 => $this->licenciaFallback(7, '30 usuarios - Anual', 'anual', 4050, 44550, 30, 30, 999999, 'Hasta 30 usuarios (5 admins + 25 técnicos) · $44,550 MXN al año · incluye 1 mes gratis'),
+            1 => $this->licenciaFallback(1, 'Gratis', 'trial', 0, null, 0, 2, 999999, 'Sin costo de por vida · 1 admin + 2 técnicos'),
+            2 => $this->licenciaFallback(2, '5 usuarios - Mensual', 'mensual', 849, null, 30, 5, 999999, '1 admin + hasta 5 técnicos · $849 MXN al mes · incluye 1 mes gratis'),
+            3 => $this->licenciaFallback(3, '5 usuarios - Anual', 'anual', 849, 9339, 30, 5, 999999, '1 admin + hasta 5 técnicos · $9,339 MXN al año · incluye 1 mes gratis'),
+            4 => $this->licenciaFallback(4, '10 usuarios - Mensual', 'mensual', 1499, null, 30, 10, 999999, '1 admin + hasta 10 técnicos · $1,499 MXN al mes · incluye 1 mes gratis'),
+            5 => $this->licenciaFallback(5, '10 usuarios - Anual', 'anual', 1499, 16489, 30, 10, 999999, '1 admin + hasta 10 técnicos · $16,489 MXN al año · incluye 1 mes gratis'),
+            6 => $this->licenciaFallback(6, '30 usuarios - Mensual', 'mensual', 4050, null, 30, 30, 999999, '1 admin + hasta 30 técnicos · $4,050 MXN al mes · incluye 1 mes gratis'),
+            7 => $this->licenciaFallback(7, '30 usuarios - Anual', 'anual', 4050, 44550, 30, 30, 999999, '1 admin + hasta 30 técnicos · $44,550 MXN al año · incluye 1 mes gratis'),
         ];
     }
 

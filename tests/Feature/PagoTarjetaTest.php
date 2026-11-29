@@ -100,7 +100,7 @@ class PagoTarjetaTest extends TestCase
 
         $dep = Dependencia::where('nombre', 'Empresa Tarjeta')->first();
         $this->assertSame(10, (int) $dep->limite_usuarios);
-        $this->assertSame(2, (int) $dep->limite_admins);
+        $this->assertSame(1, (int) $dep->limite_admins);
 
         $pago = PagoLicencia::first();
         $this->assertSame('aprobado', $pago->estado);

@@ -67,13 +67,29 @@ class LimiteAdminsPlanTest extends TestCase
         $this->assertEquals([0, null, 2, 1], $planes[1]);
         $this->assertEquals([849, null, 5, 1], $planes[2]);
         $this->assertEquals([849, 9339, 5, 1], $planes[3]);
-        $this->assertEquals([1499, null, 10, 2], $planes[4]);
-        $this->assertEquals([1499, 16489, 10, 2], $planes[5]);
-        $this->assertEquals([4050, null, 30, 5], $planes[6]);
-        $this->assertEquals([4050, 44550, 30, 5], $planes[7]);
+        $this->assertEquals([1499, null, 10, 1], $planes[4]);
+        $this->assertEquals([1499, 16489, 10, 1], $planes[5]);
+        $this->assertEquals([4050, null, 30, 1], $planes[6]);
+        $this->assertEquals([4050, 44550, 30, 1], $planes[7]);
     }
 
-    public function test_plan_de_5_usuarios_solo_permite_1_admin(): void
+    public function test_plan_libre_permite_1_admin_y_2_tecnicos_sin_contar_al_admin(): void
+    {
+        $dep = $this->empresa(2);
+        $admin = $this->usuario($dep, Usuario::ROLE_ADMIN_COM);
+
+        $this->alta($admin, Usuario::ROLE_ADMIN_TEC)
+            ->assertStatus(422)
+            ->assertJsonPath('message', fn ($m) => str_contains($m, '1 administrador'));
+
+        // El admin no cuenta: entran 2 técnicos completos.
+        foreach (range(1, 2) as $_) {
+            $this->alta($admin, Usuario::ROLE_TECNICO)->assertCreated();
+        }
+        $this->alta($admin, Usuario::ROLE_TECNICO)->assertStatus(422);
+    }
+
+    public function test_plan_de_5_usuarios_permite_1_admin_y_5_tecnicos(): void
     {
         $dep = $this->empresa(5);
         $admin = $this->usuario($dep, Usuario::ROLE_ADMIN_COM);
@@ -82,20 +98,24 @@ class LimiteAdminsPlanTest extends TestCase
             ->assertStatus(422)
             ->assertJsonPath('message', fn ($m) => str_contains($m, '1 administrador'));
 
-        // Los técnicos sí entran, hasta el total del plan.
-        foreach (range(1, 4) as $_) {
+        // El admin no cuenta como técnico: entran los 5 técnicos completos.
+        foreach (range(1, 5) as $_) {
             $this->alta($admin, Usuario::ROLE_TECNICO)->assertCreated();
         }
         $this->alta($admin, Usuario::ROLE_TECNICO)->assertStatus(422);
     }
 
-    public function test_plan_de_10_usuarios_permite_2_admins(): void
+    public function test_plan_de_10_usuarios_permite_1_admin_y_10_tecnicos(): void
     {
         $dep = $this->empresa(10);
         $admin = $this->usuario($dep, Usuario::ROLE_ADMIN_COM);
 
-        $this->alta($admin, Usuario::ROLE_ADMIN_TEC)->assertCreated();
         $this->alta($admin, Usuario::ROLE_ADMIN_TEC)->assertStatus(422);
+
+        foreach (range(1, 10) as $_) {
+            $this->alta($admin, Usuario::ROLE_TECNICO)->assertCreated();
+        }
+        $this->alta($admin, Usuario::ROLE_TECNICO)->assertStatus(422);
     }
 
     public function test_no_se_puede_ascender_a_admin_por_encima_del_limite(): void
@@ -129,6 +149,6 @@ class LimiteAdminsPlanTest extends TestCase
         $servicio->activarLicencia($dep, $servicio->catalogoFallback()[6], 'mercadopago', 4050);
 
         $this->assertSame(30, (int) $dep->fresh()->limite_usuarios);
-        $this->assertSame(5, (int) $dep->fresh()->limite_admins);
+        $this->assertSame(1, (int) $dep->fresh()->limite_admins);
     }
 }

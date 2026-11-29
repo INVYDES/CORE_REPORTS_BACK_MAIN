@@ -20,7 +20,7 @@ class LicenciaCatalogoSeeder extends Seeder
                 'precio_anual' => null,
                 'dias_prueba' => 0,
                 'max_admins' => 1,
-                'descripcion' => 'Sin costo de por vida · 2 usuarios (1 admin + 1 técnico)',
+                'descripcion' => 'Sin costo de por vida · 1 admin + 2 técnicos',
             ],
             [
                 'codigo' => 'usuarios_5_mensual',
@@ -32,7 +32,7 @@ class LicenciaCatalogoSeeder extends Seeder
                 'precio_anual' => null,
                 'dias_prueba' => 30,
                 'max_admins' => 1,
-                'descripcion' => 'Hasta 5 usuarios (1 admin + 4 técnicos) · $849 MXN al mes · incluye 1 mes gratis',
+                'descripcion' => '1 admin + hasta 5 técnicos · $849 MXN al mes · incluye 1 mes gratis',
             ],
             [
                 'codigo' => 'usuarios_5_anual',
@@ -44,7 +44,7 @@ class LicenciaCatalogoSeeder extends Seeder
                 'precio_anual' => 9339,
                 'dias_prueba' => 30,
                 'max_admins' => 1,
-                'descripcion' => 'Hasta 5 usuarios (1 admin + 4 técnicos) · $9,339 MXN al año · incluye 1 mes gratis',
+                'descripcion' => '1 admin + hasta 5 técnicos · $9,339 MXN al año · incluye 1 mes gratis',
             ],
             [
                 'codigo' => 'usuarios_10_mensual',
@@ -55,8 +55,8 @@ class LicenciaCatalogoSeeder extends Seeder
                 'precio' => 1499,
                 'precio_anual' => null,
                 'dias_prueba' => 30,
-                'max_admins' => 2,
-                'descripcion' => 'Hasta 10 usuarios (2 admins + 8 técnicos) · $1,499 MXN al mes · incluye 1 mes gratis',
+                'max_admins' => 1,
+                'descripcion' => '1 admin + hasta 10 técnicos · $1,499 MXN al mes · incluye 1 mes gratis',
             ],
             [
                 'codigo' => 'usuarios_10_anual',
@@ -67,8 +67,8 @@ class LicenciaCatalogoSeeder extends Seeder
                 'precio' => 1499,
                 'precio_anual' => 16489,
                 'dias_prueba' => 30,
-                'max_admins' => 2,
-                'descripcion' => 'Hasta 10 usuarios (2 admins + 8 técnicos) · $16,489 MXN al año · incluye 1 mes gratis',
+                'max_admins' => 1,
+                'descripcion' => '1 admin + hasta 10 técnicos · $16,489 MXN al año · incluye 1 mes gratis',
             ],
             [
                 'codigo' => 'usuarios_30_mensual',
@@ -79,8 +79,8 @@ class LicenciaCatalogoSeeder extends Seeder
                 'precio' => 4050,
                 'precio_anual' => null,
                 'dias_prueba' => 30,
-                'max_admins' => 5,
-                'descripcion' => 'Hasta 30 usuarios (5 admins + 25 técnicos) · $4,050 MXN al mes · incluye 1 mes gratis',
+                'max_admins' => 1,
+                'descripcion' => '1 admin + hasta 30 técnicos · $4,050 MXN al mes · incluye 1 mes gratis',
             ],
             [
                 'codigo' => 'usuarios_30_anual',
@@ -91,8 +91,8 @@ class LicenciaCatalogoSeeder extends Seeder
                 'precio' => 4050,
                 'precio_anual' => 44550,
                 'dias_prueba' => 30,
-                'max_admins' => 5,
-                'descripcion' => 'Hasta 30 usuarios (5 admins + 25 técnicos) · $44,550 MXN al año · incluye 1 mes gratis',
+                'max_admins' => 1,
+                'descripcion' => '1 admin + hasta 30 técnicos · $44,550 MXN al año · incluye 1 mes gratis',
             ],
         ];
 
