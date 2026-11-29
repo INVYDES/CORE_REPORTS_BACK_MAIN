@@ -248,6 +248,16 @@ class TicketController extends Controller
         return response()->json($ticket->load(['asignado', 'area', 'equipo', 'historial', 'reportes']));
     }
 
+    private function ticketEstaCerrado(Ticket $ticket): bool
+    {
+        $est = strtolower((string) $ticket->estatus);
+        if (in_array($est, ['resuelto', 'cerrado', 'finalizado'], true)) {
+            return true;
+        }
+
+        return $ticket->reportes()->where('estatus', 'finalizado')->exists();
+    }
+
     public function update(Request $request, Ticket $ticket): JsonResponse
     {
         $this->authorize('update', $ticket);
@@ -268,8 +278,15 @@ class TicketController extends Controller
 
         if (array_key_exists('usuario_asignado_id', $data)) {
             $nuevoAsignado = $this->resolveFk($request, 'usuario_asignado_id', Usuario::class);
-            if ($nuevoAsignado !== null && (int) $ticket->usuario_asignado_id !== $nuevoAsignado) {
-                $this->authorize('assign', $ticket);
+            if ((int) ($ticket->usuario_asignado_id ?? 0) !== (int) ($nuevoAsignado ?? 0)) {
+                if ($this->ticketEstaCerrado($ticket)) {
+                    return response()->json([
+                        'message' => 'No se puede reasignar un ticket que ya está resuelto o cerrado.',
+                    ], 422);
+                }
+                if ($nuevoAsignado !== null) {
+                    $this->authorize('assign', $ticket);
+                }
             }
             $data['usuario_asignado_id'] = $nuevoAsignado;
         }
@@ -296,6 +313,12 @@ class TicketController extends Controller
     public function asignar(Request $request, Ticket $ticket): JsonResponse
     {
         $this->authorize('assign', $ticket);
+
+        if ($this->ticketEstaCerrado($ticket)) {
+            return response()->json([
+                'message' => 'No se puede reasignar un ticket que ya está resuelto o cerrado.',
+            ], 422);
+        }
 
         $request->validate([
             'usuario_asignado_id' => 'required|integer',

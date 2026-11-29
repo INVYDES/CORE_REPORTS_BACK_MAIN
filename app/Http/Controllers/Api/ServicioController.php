@@ -200,6 +200,16 @@ class ServicioController extends Controller
         return response()->json($servicio->load(['asignado', 'area', 'equipo', 'historial', 'reportes']));
     }
 
+    private function servicioEstaCerrado(Servicio $servicio): bool
+    {
+        $est = strtolower((string) $servicio->estatus);
+        if (in_array($est, ['realizado', 'finalizado', 'completado', 'cerrado'], true)) {
+            return true;
+        }
+
+        return $servicio->reportes()->where('estatus', 'finalizado')->exists();
+    }
+
     public function update(Request $request, Servicio $servicio): JsonResponse
     {
         $this->authorize('update', $servicio);
@@ -224,7 +234,15 @@ class ServicioController extends Controller
         ]);
 
         if (array_key_exists('usuario_asignado_id', $data)) {
-            $data['usuario_asignado_id'] = $this->resolveFk($request, 'usuario_asignado_id', Usuario::class);
+            $nuevoAsignado = $this->resolveFk($request, 'usuario_asignado_id', Usuario::class);
+            if ((int) ($servicio->usuario_asignado_id ?? 0) !== (int) ($nuevoAsignado ?? 0)) {
+                if ($this->servicioEstaCerrado($servicio)) {
+                    return response()->json([
+                        'message' => 'No se puede reasignar un servicio programado que ya está realizado o cerrado.',
+                    ], 422);
+                }
+            }
+            $data['usuario_asignado_id'] = $nuevoAsignado;
         }
         if (array_key_exists('area_id', $data)) {
             $data['area_id'] = $this->resolveFk($request, 'area_id', Area::class);
