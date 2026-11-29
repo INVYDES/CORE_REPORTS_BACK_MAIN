@@ -237,7 +237,7 @@ class AuthController extends Controller
             $user = Usuario::create([
                 'dependencia_id' => $dep->id,
                 'numero_empleado' => $empleadoId,
-                'rol' => 2, // Admin comercial: fijo, nunca del input
+                'rol' => Usuario::ROLE_ADMIN_TEC, // Coordinador (Admin): fijo, nunca del input
                 'nombre' => $data['firstName'],
                 'apellidos' => trim(($data['lastNamePaternal'] ?? '').' '.($data['lastNameMaternal'] ?? '')),
                 'email' => $data['email'],

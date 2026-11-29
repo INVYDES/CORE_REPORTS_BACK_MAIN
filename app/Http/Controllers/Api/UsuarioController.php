@@ -212,15 +212,15 @@ class UsuarioController extends Controller
                 'estado' => 'sometimes|boolean',
             ]);
 
-            // No se puede desactivar al último administrador de la dependencia
-            if (array_key_exists('estado', $data) && $data['estado'] === false && $usuario->isAdminTec()) {
+            // No se puede desactivar al último coordinador/administrador de la dependencia
+            if (array_key_exists('estado', $data) && $data['estado'] === false && ($usuario->isAdminTec() || $usuario->isAdminCom())) {
                 $otrosAdmins = Usuario::where('dependencia_id', $usuario->dependencia_id)
-                    ->where('rol', 1)
+                    ->whereIn('rol', [Usuario::ROLE_ADMIN_TEC, Usuario::ROLE_ADMIN_COM])
                     ->where('id', '!=', $usuario->id)
                     ->where('estado', true)
                     ->count();
                 if ($otrosAdmins === 0) {
-                    return response()->json(['message' => 'No puedes desactivar al único administrador técnico'], 422);
+                    return response()->json(['message' => 'No puedes desactivar al único Coordinador (Admin)'], 422);
                 }
             }
 
