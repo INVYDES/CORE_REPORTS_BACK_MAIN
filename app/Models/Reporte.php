@@ -66,7 +66,7 @@ class Reporte extends Model
 
     protected $fillable = [
         'dependencia_id', 'area_id', 'equipo_id', 'folio', 'creado_por', 'responsable_id',
-        'ticket_id', 'servicio_id', 'tipo', 'categoria', 'fecha_inicio', 'fecha_fin',
+        'ticket_id', 'servicio_id', 'tipo', 'categoria', 'categoria_especialidad', 'fecha_inicio', 'fecha_fin',
         'desarrollo', 'estatus', 'costo_mano_obra', 'costo_materiales',
         'hora_salida', 'hora_llegada', 'hora_inicio_diagnostico', 'hora_inicio_trabajo', 'hora_fin_trabajo', 'hora_regreso',
         'es_retrabajo', 'reporte_origen_id', 'conformidad_estatus', 'conformidad_firmado_por', 'conformidad_fecha', 'ftfr',

@@ -67,7 +67,8 @@ class UsuarioController extends Controller
                 'apellidos' => 'required|string|max:100',
                 'email' => 'required|email|unique:usuarios,email',
                 'password' => ['required', 'string', 'min:6'],
-                'rol' => 'required|integer|in:1,2,3',
+                'rol' => 'required|integer|in:1,2,3,5',
+                'categoria_especialidad' => 'sometimes|nullable|string|max:100',
                 'confirmar_cambio_admin' => 'sometimes|boolean',
                 'password_admin' => 'sometimes|nullable|string|max:200',
             ]);
@@ -77,7 +78,9 @@ class UsuarioController extends Controller
             $dep = $user->dependencia ?? Dependencia::find($depId);
             $rolesAdmin = [Usuario::ROLE_ADMIN_TEC, Usuario::ROLE_ADMIN_COM];
             $esNuevoAdmin = in_array((int) $data['rol'], $rolesAdmin, true);
-            $rolFinal = $esNuevoAdmin ? Usuario::ROLE_ADMIN_TEC : Usuario::ROLE_TECNICO;
+            $rolFinal = $esNuevoAdmin
+                ? Usuario::ROLE_ADMIN_TEC
+                : ((int) $data['rol'] === Usuario::ROLE_AUXILIAR ? Usuario::ROLE_AUXILIAR : Usuario::ROLE_TECNICO);
             $transferirAdmin = false;
 
             if ($dep) {
@@ -130,7 +133,12 @@ class UsuarioController extends Controller
             }
 
             // El usuario de acceso (`numero_empleado`) siempre es automático: {id_cliente}{consecutivo 3 dígitos} (ej. 11001, 11002...)
-            $usuario = DB::transaction(function () use ($data, $rolFinal, $depId, $transferirAdmin, $rolesAdmin): Usuario {
+            $tieneColumnaCat = Schema::hasColumn('usuarios', 'categoria_especialidad');
+            $categoriaEsp = (! $esNuevoAdmin && ! empty($data['categoria_especialidad']))
+                ? trim((string) $data['categoria_especialidad'])
+                : null;
+
+            $usuario = DB::transaction(function () use ($data, $rolFinal, $depId, $transferirAdmin, $rolesAdmin, $tieneColumnaCat, $categoriaEsp): Usuario {
                 if ($transferirAdmin) {
                     // Convertir al coordinador anterior automáticamente en Técnico
                     Usuario::where('dependencia_id', $depId)
@@ -140,7 +148,7 @@ class UsuarioController extends Controller
 
                 $codigoUsuario = Usuario::generarCodigoUsuario($depId, false);
 
-                return Usuario::create([
+                $attrs = [
                     'nombre' => $data['nombre'],
                     'apellidos' => $data['apellidos'],
                     'email' => $data['email'],
@@ -150,7 +158,12 @@ class UsuarioController extends Controller
                     'numero_empleado' => $codigoUsuario,
                     'dependencia_id' => $depId,
                     'estado' => true,
-                ]);
+                ];
+                if ($tieneColumnaCat) {
+                    $attrs['categoria_especialidad'] = $categoriaEsp;
+                }
+
+                return Usuario::create($attrs);
             });
 
             $resp = $usuario->toArray();
@@ -206,7 +219,8 @@ class UsuarioController extends Controller
                 'apellidos' => 'sometimes|string|max:100',
                 'email' => 'sometimes|email|unique:usuarios,email,'.$usuario->id,
                 'password' => ['sometimes', 'nullable', 'string', 'min:6'],
-                'rol' => 'sometimes|integer|in:1,2,3',
+                'rol' => 'sometimes|integer|in:1,2,3,5',
+                'categoria_especialidad' => 'sometimes|nullable|string|max:100',
                 'confirmar_cambio_admin' => 'sometimes|boolean',
                 'password_admin' => 'sometimes|nullable|string|max:200',
                 'estado' => 'sometimes|boolean',
@@ -235,8 +249,10 @@ class UsuarioController extends Controller
                 $actualEsAdmin = in_array((int) $usuario->rol, $rolesAdmin, true);
                 $dep = $usuario->dependencia ?? Dependencia::find($usuario->dependencia_id);
 
-                // Normalizar roles a Coordinador (1) o Técnico (3)
-                $data['rol'] = $nuevoEsAdmin ? Usuario::ROLE_ADMIN_TEC : Usuario::ROLE_TECNICO;
+                // Normalizar roles a Coordinador (1), Técnico (3) o Auxiliar (5)
+                $data['rol'] = $nuevoEsAdmin
+                    ? Usuario::ROLE_ADMIN_TEC
+                    : ((int) $data['rol'] === Usuario::ROLE_AUXILIAR ? Usuario::ROLE_AUXILIAR : Usuario::ROLE_TECNICO);
 
                 if ($nuevoEsAdmin && ! $actualEsAdmin) {
                     $hayOtroAdmin = Usuario::where('dependencia_id', $usuario->dependencia_id)
@@ -299,6 +315,16 @@ class UsuarioController extends Controller
             }
 
             unset($data['confirmar_cambio_admin'], $data['password_admin']);
+
+            $rolResultante = array_key_exists('rol', $data) ? (int) $data['rol'] : (int) $usuario->rol;
+            if (! Schema::hasColumn('usuarios', 'categoria_especialidad')) {
+                unset($data['categoria_especialidad']);
+            } elseif (in_array($rolResultante, $rolesAdmin, true)) {
+                $data['categoria_especialidad'] = null;
+            } elseif (array_key_exists('categoria_especialidad', $data)) {
+                $catVal = trim((string) ($data['categoria_especialidad'] ?? ''));
+                $data['categoria_especialidad'] = $catVal !== '' ? $catVal : null;
+            }
 
             $tieneColumnaVerificado = Schema::hasColumn('usuarios', 'email_verified_at');
 

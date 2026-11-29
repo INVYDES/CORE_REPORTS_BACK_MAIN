@@ -47,10 +47,12 @@ class Usuario extends Authenticatable
 
     public const ROLE_SUPER_ADMIN = 4;
 
+    public const ROLE_AUXILIAR = 5;
+
     protected $table = 'usuarios';
 
     protected $fillable = [
-        'dependencia_id', 'numero_empleado', 'rol', 'nombre', 'apellidos',
+        'dependencia_id', 'numero_empleado', 'rol', 'categoria_especialidad', 'nombre', 'apellidos',
         'email', 'email_verified_at', 'password', 'estado', 'ultimo_acceso',
         'remember_token', 'current_device',
     ];
@@ -120,6 +122,16 @@ class Usuario extends Authenticatable
     public function isTecnico(): bool
     {
         return $this->rol === RolUsuario::Tecnico->value;
+    }
+
+    public function isAuxiliar(): bool
+    {
+        return $this->rol === RolUsuario::Auxiliar->value;
+    }
+
+    public function isOperativo(): bool
+    {
+        return in_array((int) $this->rol, [self::ROLE_TECNICO, self::ROLE_AUXILIAR], true);
     }
 
     /**

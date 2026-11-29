@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class ServicioController extends Controller
 {
@@ -117,7 +118,7 @@ class ServicioController extends Controller
 
         $q = Servicio::with(['asignado', 'area', 'equipo']);
 
-        if ($user && (int) $user->rol === 3) {
+        if ($user && in_array((int) $user->rol, [Usuario::ROLE_TECNICO, Usuario::ROLE_AUXILIAR], true)) {
             $q->where('usuario_asignado_id', $user->id);
         }
 
@@ -171,6 +172,9 @@ class ServicioController extends Controller
 
         $data['dependencia_id'] = $depId;
         $data['usuario_asignado_id'] = $this->resolveFk($request, 'usuario_asignado_id', Usuario::class);
+        if ($data['usuario_asignado_id'] !== null && Schema::hasColumn('servicios', 'categoria_especialidad')) {
+            $data['categoria_especialidad'] = $this->categoriaEspecialidadDeUsuario((int) $data['usuario_asignado_id']);
+        }
         $data['area_id'] = $this->resolveFk($request, 'area_id', Area::class);
         $data['equipo_id'] = $this->resolveFk($request, 'equipo_id', Equipo::class);
         $data['estatus'] = $data['estatus'] ?? 'programado';
@@ -243,6 +247,12 @@ class ServicioController extends Controller
                 }
             }
             $data['usuario_asignado_id'] = $nuevoAsignado;
+            if ($nuevoAsignado !== null && Schema::hasColumn('servicios', 'categoria_especialidad')) {
+                $catEsp = $this->categoriaEspecialidadDeUsuario($nuevoAsignado);
+                if ($catEsp !== null) {
+                    $data['categoria_especialidad'] = $catEsp;
+                }
+            }
         }
         if (array_key_exists('area_id', $data)) {
             $data['area_id'] = $this->resolveFk($request, 'area_id', Area::class);
@@ -262,5 +272,16 @@ class ServicioController extends Controller
         $servicio->delete();
 
         return response()->json(['message' => 'deleted']);
+    }
+
+    private function categoriaEspecialidadDeUsuario(int $usuarioId): ?string
+    {
+        if (! Schema::hasColumn('usuarios', 'categoria_especialidad')) {
+            return null;
+        }
+        $cat = Usuario::withTrashed()->whereKey($usuarioId)->value('categoria_especialidad');
+        $catStr = trim((string) ($cat ?? ''));
+
+        return $catStr !== '' ? $catStr : null;
     }
 }

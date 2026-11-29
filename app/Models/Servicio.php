@@ -46,7 +46,7 @@ class Servicio extends Model
 
     protected $fillable = [
         'dependencia_id', 'area_id', 'equipo_id', 'folio', 'asunto', 'descripcion',
-        'solicitante', 'cargo', 'categoria', 'usuario_asignado_id', 'fecha_asignacion', 'fecha_vencimiento', 'estatus', 'prioridad',
+        'solicitante', 'cargo', 'categoria', 'usuario_asignado_id', 'categoria_especialidad', 'fecha_asignacion', 'fecha_vencimiento', 'estatus', 'prioridad',
     ];
 
     protected $casts = [

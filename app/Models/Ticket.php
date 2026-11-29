@@ -49,7 +49,7 @@ class Ticket extends Model
     protected $fillable = [
         'dependencia_id', 'area_id', 'equipo_id', 'folio', 'asunto', 'descripcion',
         'solicitante', 'cargo', 'prioridad', 'estatus', 'fecha_solicitud', 'fecha_atencion',
-        'fecha_limite', 'sla_horas', 'usuario_asignado_id',
+        'fecha_limite', 'sla_horas', 'usuario_asignado_id', 'categoria_especialidad',
     ];
 
     protected $casts = [

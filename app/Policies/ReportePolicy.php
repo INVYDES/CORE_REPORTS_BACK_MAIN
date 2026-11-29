@@ -20,8 +20,8 @@ class ReportePolicy
 
     public function create(Usuario $user): bool
     {
-        // Solo los técnicos pueden generar reportes; los administradores no generan reportes en ninguna licencia.
-        return (int) $user->rol === RolUsuario::Tecnico->value;
+        // Solo técnicos y auxiliares operativos pueden generar reportes; los administradores no generan reportes en ninguna licencia.
+        return in_array((int) $user->rol, [RolUsuario::Tecnico->value, RolUsuario::Auxiliar->value], true);
     }
 
     public function update(Usuario $user, Reporte $reporte): bool

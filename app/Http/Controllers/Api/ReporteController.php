@@ -299,7 +299,7 @@ class ReporteController extends Controller
         $q = Reporte::query();
 
         $user = $request->user() ?? auth()->user();
-        if ($user && (int) $user->rol === 3) {
+        if ($user && in_array((int) $user->rol, [Usuario::ROLE_TECNICO, Usuario::ROLE_AUXILIAR], true)) {
             $q->where('creado_por', $user->id);
         } elseif ($request->filled('creado_por')) {
             $q->where('creado_por', (int) $request->get('creado_por'));
@@ -498,6 +498,25 @@ class ReporteController extends Controller
                 $data['folio'] = $this->generarFolioSecuencial($depId);
             }
             $data['estatus'] = $data['estatus'] ?? 'abierto';
+
+            // Registro interno de la categoría de especialidad del técnico/incidencia
+            if (Schema::hasColumn('reportes', 'categoria_especialidad') && empty($data['categoria_especialidad'])) {
+                $catEsp = null;
+                if (! empty($data['ticket_id']) && Schema::hasColumn('tickets', 'categoria_especialidad')) {
+                    $catEsp = Ticket::withoutGlobalScopes()->whereKey((int) $data['ticket_id'])->value('categoria_especialidad');
+                }
+                if (empty($catEsp) && ! empty($data['servicio_id']) && Schema::hasColumn('servicios', 'categoria_especialidad')) {
+                    $catEsp = Servicio::withoutGlobalScopes()->whereKey((int) $data['servicio_id'])->value('categoria_especialidad');
+                }
+                if (empty($catEsp) && Schema::hasColumn('usuarios', 'categoria_especialidad')) {
+                    $primerEjecutorId = ! empty($ejecutores) ? (int) $ejecutores[0] : (int) $user->id;
+                    $catEsp = Usuario::withTrashed()->whereKey($primerEjecutorId)->value('categoria_especialidad')
+                        ?: ($user->categoria_especialidad ?? null);
+                }
+                if (! empty($catEsp)) {
+                    $data['categoria_especialidad'] = trim((string) $catEsp);
+                }
+            }
 
             $reporte = new Reporte;
             $reporte->forceFill($data);

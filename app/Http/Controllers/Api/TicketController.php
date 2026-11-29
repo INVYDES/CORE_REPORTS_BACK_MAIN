@@ -12,6 +12,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 
 class TicketController extends Controller
@@ -122,7 +123,7 @@ class TicketController extends Controller
 
         $q = Ticket::with(['asignado', 'area', 'equipo']);
 
-        if ($user && (int) $user->rol === 3) {
+        if ($user && in_array((int) $user->rol, [Usuario::ROLE_TECNICO, Usuario::ROLE_AUXILIAR], true)) {
             $q->where('usuario_asignado_id', $user->id);
         }
 
@@ -217,6 +218,9 @@ class TicketController extends Controller
 
         if ($data['usuario_asignado_id'] !== null) {
             $this->authorize('assign', Ticket::class);
+            if (Schema::hasColumn('tickets', 'categoria_especialidad')) {
+                $data['categoria_especialidad'] = $this->categoriaEspecialidadDeUsuario((int) $data['usuario_asignado_id']);
+            }
         }
 
         $data['estatus'] = $data['estatus'] ?? 'abierto';
@@ -289,6 +293,12 @@ class TicketController extends Controller
                 }
             }
             $data['usuario_asignado_id'] = $nuevoAsignado;
+            if ($nuevoAsignado !== null && Schema::hasColumn('tickets', 'categoria_especialidad')) {
+                $catEsp = $this->categoriaEspecialidadDeUsuario($nuevoAsignado);
+                if ($catEsp !== null) {
+                    $data['categoria_especialidad'] = $catEsp;
+                }
+            }
         }
         if (array_key_exists('area_id', $data)) {
             $data['area_id'] = $this->resolveFk($request, 'area_id', Area::class);
@@ -329,11 +339,19 @@ class TicketController extends Controller
             return response()->json(['message' => 'El usuario a asignar no existe en tu dependencia.'], 422);
         }
 
-        $ticket = DB::transaction(function () use ($ticket, $usuarioId) {
-            $ticket->update([
+        $categoriaEsp = Schema::hasColumn('tickets', 'categoria_especialidad')
+            ? $this->categoriaEspecialidadDeUsuario($usuarioId)
+            : null;
+
+        $ticket = DB::transaction(function () use ($ticket, $usuarioId, $categoriaEsp) {
+            $updateData = [
                 'usuario_asignado_id' => $usuarioId,
                 'estatus' => $ticket->estatus === 'abierto' ? 'en_proceso' : $ticket->estatus,
-            ]);
+            ];
+            if ($categoriaEsp !== null) {
+                $updateData['categoria_especialidad'] = $categoriaEsp;
+            }
+            $ticket->update($updateData);
 
             try {
                 \App\Models\Notificacion::create([
@@ -381,6 +399,8 @@ class TicketController extends Controller
                         'correo' => $u->email,
                         'email' => $u->email,
                         'rol' => (int) $u->rol,
+                        'categoria_especialidad' => $u->categoria_especialidad ?? null,
+                        'categoriaEspecialidad' => $u->categoria_especialidad ?? null,
                         'estado' => (bool) $u->estado,
                         'numeroEmpleado' => $numEmp,
                         'numero_empleado' => $u->numero_empleado,
@@ -401,5 +421,16 @@ class TicketController extends Controller
                 'message' => 'Error al obtener técnicos.',
             ], 500);
         }
+    }
+
+    private function categoriaEspecialidadDeUsuario(int $usuarioId): ?string
+    {
+        if (! Schema::hasColumn('usuarios', 'categoria_especialidad')) {
+            return null;
+        }
+        $cat = Usuario::withTrashed()->whereKey($usuarioId)->value('categoria_especialidad');
+        $catStr = trim((string) ($cat ?? ''));
+
+        return $catStr !== '' ? $catStr : null;
     }
 }

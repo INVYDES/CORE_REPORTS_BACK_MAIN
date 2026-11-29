@@ -86,6 +86,8 @@ class EmpresaController extends Controller
                 'created_at' => $datos['created_at'],
                 'limiteUsuarios' => $datos['limiteUsuarios'],
                 'limite_usuarios' => $datos['limite_usuarios'],
+                'categoriasServicio' => $datos['categoriasServicio'],
+                'categorias_servicio' => $datos['categorias_servicio'],
                 'logo' => $datos['logo'],
             ], 200);
         } catch (\Throwable $e) {
@@ -124,6 +126,8 @@ class EmpresaController extends Controller
                 'created_at' => null,
                 'limiteUsuarios' => 2,
                 'limite_usuarios' => 2,
+                'categoriasServicio' => [],
+                'categorias_servicio' => [],
                 'logo' => null,
             ];
 
@@ -218,6 +222,24 @@ class EmpresaController extends Controller
                 $empresa->datos_facturacion = ! empty($datosFacturacion) ? trim((string) $datosFacturacion) : null;
             }
 
+            if (
+                ($request->has('categoriasServicio') || $request->has('categorias_servicio'))
+                && Schema::hasColumn('dependencias', 'categorias_servicio')
+            ) {
+                $rawCats = $request->input('categoriasServicio', $request->input('categorias_servicio'));
+                $validas = Dependencia::CATEGORIAS_SERVICIO;
+                $limpias = [];
+                if (is_array($rawCats)) {
+                    foreach ($rawCats as $cat) {
+                        $c = trim((string) $cat);
+                        if ($c !== '' && in_array($c, $validas, true) && ! in_array($c, $limpias, true)) {
+                            $limpias[] = $c;
+                        }
+                    }
+                }
+                $empresa->categorias_servicio = $limpias;
+            }
+
             $empresa->save();
 
             $datos = $this->formatEmpresa($empresa);
@@ -248,6 +270,8 @@ class EmpresaController extends Controller
                 'created_at' => $datos['created_at'],
                 'limiteUsuarios' => $datos['limiteUsuarios'],
                 'limite_usuarios' => $datos['limite_usuarios'],
+                'categoriasServicio' => $datos['categoriasServicio'],
+                'categorias_servicio' => $datos['categorias_servicio'],
                 'logo' => $datos['logo'],
             ], 200);
         } catch (\Throwable $e) {
@@ -768,6 +792,9 @@ class EmpresaController extends Controller
         }
 
         $limiteTecnicos = app(LicenciaService::class)->limiteTecnicos($e);
+        $categorias = is_array($e->categorias_servicio ?? null)
+            ? array_values(array_filter(array_map('strval', $e->categorias_servicio)))
+            : [];
 
         return [
             'id' => (int) $id,
@@ -786,6 +813,8 @@ class EmpresaController extends Controller
             'telefono' => $e->telefono !== null && $e->telefono !== '' ? (string) $e->telefono : null,
             'datosFacturacion' => $e->datos_facturacion !== null && $e->datos_facturacion !== '' ? (string) $e->datos_facturacion : null,
             'datos_facturacion' => $e->datos_facturacion !== null && $e->datos_facturacion !== '' ? (string) $e->datos_facturacion : null,
+            'categoriasServicio' => $categorias,
+            'categorias_servicio' => $categorias,
             'activo' => (bool) ($e->activa ?? true),
             'activa' => (bool) ($e->activa ?? true),
             'fechaRegistro' => $fechaRegStr,

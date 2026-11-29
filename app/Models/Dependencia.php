@@ -35,12 +35,39 @@ class Dependencia extends Model
 {
     use SoftDeletes;
 
+    /** Catálogo oficial de categorías de servicio/especialidad disponibles por empresa. */
+    public const CATEGORIAS_SERVICIO = [
+        'Eléctrico',
+        'Mecánico',
+        'Refrigeración',
+        'Climatización',
+        'Programado PLC',
+        'Electrónico',
+        'Control',
+        'Instrumentista',
+        'Electromecánico',
+        'Albañil',
+        'Redes',
+        'Sistemas computacionales',
+        'Desarrollo de software',
+        'Fontanero',
+        'Pailero',
+        'Soldador',
+        'Tubero',
+        'Segurista',
+        'Seguridad Patrimonial',
+        'Afanador',
+        'Pintor',
+        'Tablarroquero',
+        'Jardinero',
+    ];
+
     protected $table = 'dependencias';
 
     protected $fillable = [
         'nombre', 'rfc', 'tipo_licencia', 'fecha_expiracion',
         'limite_usuarios', 'limite_admins', 'limite_reportes_mensuales',
-        'correo_contacto', 'correo_reportes', 'telefono', 'datos_facturacion', 'activa', 'es_plataforma', 'logo',
+        'correo_contacto', 'correo_reportes', 'telefono', 'datos_facturacion', 'categorias_servicio', 'activa', 'es_plataforma', 'logo',
         'logo_ruta', 'logo_disco', 'trial_usado_at',
         'smtp_host', 'smtp_port', 'smtp_encryption', 'smtp_username',
         'smtp_password', 'smtp_from_address', 'smtp_from_name', 'smtp_activo',
@@ -59,6 +86,7 @@ class Dependencia extends Model
         'es_plataforma' => 'boolean',
         'limite_usuarios' => 'integer',
         'limite_reportes_mensuales' => 'integer',
+        'categorias_servicio' => 'array',
         'smtp_port' => 'integer',
         'smtp_activo' => 'boolean',
     ];

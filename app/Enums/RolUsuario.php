@@ -9,6 +9,7 @@ enum RolUsuario: int
     case AdminCom = 2;
     case Tecnico = 3;
     case SuperAdmin = 4;
+    case Auxiliar = 5;
 
     public function label(): string
     {
@@ -18,6 +19,7 @@ enum RolUsuario: int
             self::AdminCom => 'AdminCom',
             self::Tecnico => 'Tecnico',
             self::SuperAdmin => 'SuperAdmin',
+            self::Auxiliar => 'Auxiliar',
         };
     }
 
@@ -38,6 +40,6 @@ enum RolUsuario: int
 
     public function isTecnicoLike(): bool
     {
-        return in_array($this, [self::AdminTec, self::Tecnico], true);
+        return in_array($this, [self::AdminTec, self::Tecnico, self::Auxiliar], true);
     }
 }
