@@ -36,6 +36,6 @@ class TicketHistorial extends Model
     /** @return BelongsTo<Usuario, $this> */
     public function usuario(): BelongsTo
     {
-        return $this->belongsTo(Usuario::class, 'cambiado_por');
+        return $this->belongsTo(Usuario::class, 'cambiado_por')->withTrashed();
     }
 }

@@ -57,7 +57,7 @@ class Servicio extends Model
     /** @return BelongsTo<Usuario, $this> */
     public function asignado(): BelongsTo
     {
-        return $this->belongsTo(Usuario::class, 'usuario_asignado_id');
+        return $this->belongsTo(Usuario::class, 'usuario_asignado_id')->withTrashed();
     }
 
     /** @return BelongsTo<Area, $this> */

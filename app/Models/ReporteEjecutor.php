@@ -37,6 +37,6 @@ class ReporteEjecutor extends Model
     /** @return BelongsTo<Usuario, $this> */
     public function usuario(): BelongsTo
     {
-        return $this->belongsTo(Usuario::class, 'usuario_id');
+        return $this->belongsTo(Usuario::class, 'usuario_id')->withTrashed();
     }
 }

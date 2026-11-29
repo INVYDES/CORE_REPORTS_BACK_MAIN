@@ -91,13 +91,13 @@ class Reporte extends Model
     /** @return BelongsTo<Usuario, $this> */
     public function creador(): BelongsTo
     {
-        return $this->belongsTo(Usuario::class, 'creado_por');
+        return $this->belongsTo(Usuario::class, 'creado_por')->withTrashed();
     }
 
     /** @return BelongsTo<Usuario, $this> */
     public function responsable(): BelongsTo
     {
-        return $this->belongsTo(Usuario::class, 'responsable_id');
+        return $this->belongsTo(Usuario::class, 'responsable_id')->withTrashed();
     }
 
     /** @return BelongsTo<Ticket, $this> */

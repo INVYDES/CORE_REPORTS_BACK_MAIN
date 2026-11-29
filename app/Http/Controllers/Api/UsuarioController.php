@@ -436,9 +436,19 @@ class UsuarioController extends Controller
                 return response()->json(['message' => 'No tienes permisos para eliminar este usuario.'], 403);
             }
 
-            $usuario->delete();
+            // Archivar usuario (SoftDelete): se revocan sus sesiones, se desactiva para
+            // que no pueda iniciar sesión ni ser asignado y desaparezca de Mi Perfil,
+            // liberando su cupo de técnico mientras sus reportes históricos conservan su nombre.
+            DB::transaction(function () use ($usuario): void {
+                $usuario->tokens()->delete();
+                $usuario->forceFill(['estado' => false])->save();
+                $usuario->delete();
+            });
 
-            return response()->json(['message' => 'deleted']);
+            return response()->json([
+                'message' => 'Usuario archivado. Su espacio quedó libre y sus reportes conservarán su nombre.',
+                'archived' => true,
+            ]);
         } catch (\Throwable $e) {
             Log::error('Error al eliminar usuario: ' . $e->getMessage());
 
