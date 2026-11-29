@@ -65,12 +65,12 @@ class LimiteAdminsPlanTest extends TestCase
             ->mapWithKeys(fn ($p) => [$p['id'] => [$p['precio'], $p['precio_anual'], $p['max_usuarios'], $p['max_admins']]]);
 
         $this->assertEquals([0, null, 2, 1], $planes[1]);
-        $this->assertEquals([399, null, 5, 1], $planes[2]);
-        $this->assertEquals([399, 3990, 5, 1], $planes[3]);
-        $this->assertEquals([699, null, 10, 2], $planes[4]);
-        $this->assertEquals([699, 6990, 10, 2], $planes[5]);
-        $this->assertEquals([1999, null, 30, 5], $planes[6]);
-        $this->assertEquals([1999, 19990, 30, 5], $planes[7]);
+        $this->assertEquals([849, null, 5, 1], $planes[2]);
+        $this->assertEquals([849, 9339, 5, 1], $planes[3]);
+        $this->assertEquals([1499, null, 10, 2], $planes[4]);
+        $this->assertEquals([1499, 16489, 10, 2], $planes[5]);
+        $this->assertEquals([4050, null, 30, 5], $planes[6]);
+        $this->assertEquals([4050, 44550, 30, 5], $planes[7]);
     }
 
     public function test_plan_de_5_usuarios_solo_permite_1_admin(): void
@@ -126,7 +126,7 @@ class LimiteAdminsPlanTest extends TestCase
         $dep = $this->empresa(2);
         $servicio = app(LicenciaService::class);
 
-        $servicio->activarLicencia($dep, $servicio->catalogoFallback()[6], 'mercadopago', 1999);
+        $servicio->activarLicencia($dep, $servicio->catalogoFallback()[6], 'mercadopago', 4050);
 
         $this->assertSame(30, (int) $dep->fresh()->limite_usuarios);
         $this->assertSame(5, (int) $dep->fresh()->limite_admins);

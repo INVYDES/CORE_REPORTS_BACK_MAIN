@@ -35,7 +35,7 @@ class PayPalPasarelaTest extends TestCase
         app(MercadoPagoCuentaService::class)->olvidar();
     }
 
-    private function fakePayPal(string $estadoCaptura = 'COMPLETED', string $montoCapturado = '399.00'): void
+    private function fakePayPal(string $estadoCaptura = 'COMPLETED', string $montoCapturado = '849.00'): void
     {
         Http::fake([
             'api-m.sandbox.paypal.com/v1/oauth2/token' => Http::response(['access_token' => 'A21-token', 'expires_in' => 32400]),
@@ -100,7 +100,7 @@ class PayPalPasarelaTest extends TestCase
         $this->assertSame('pendiente', $pago->estado);
 
         Http::assertSent(fn ($r) => str_contains($r->url(), '/v2/checkout/orders')
-            && $r['purchase_units'][0]['amount']['value'] === '399.00'
+            && $r['purchase_units'][0]['amount']['value'] === '849.00'
             && $r['purchase_units'][0]['amount']['currency_code'] === 'MXN');
     }
 

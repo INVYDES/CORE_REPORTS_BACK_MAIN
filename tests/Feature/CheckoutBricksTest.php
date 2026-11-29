@@ -66,8 +66,8 @@ class CheckoutBricksTest extends TestCase
             'max_usuarios' => 5,
             'max_admins' => 1,
             'max_reportes_mensuales' => 999999,
-            'precio' => 399,
-            'precio_anual' => 3990,
+            'precio' => 849,
+            'precio_anual' => 9339,
             'dias_prueba' => 30,
             'activo' => true,
         ]);
@@ -125,10 +125,10 @@ class CheckoutBricksTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.payment_id', '99887766')
             ->assertJsonPath('data.status', 'approved')
-            ->assertJsonPath('data.monto', 3990)
+            ->assertJsonPath('data.monto', 9339)
             ->assertJsonPath('data.licencia_activada', true);
 
-        $this->assertSame(3990.0, (float) $capturadoPayload['transaction_amount']);
+        $this->assertSame(9339.0, (float) $capturadoPayload['transaction_amount']);
         $this->assertSame("dep_{$dep->id}_plan_{$plan->id}_anual", $capturadoPayload['external_reference']);
         $this->assertContains('x-idempotency-key: intento-unico-abc123', $capturadoHeaders);
 

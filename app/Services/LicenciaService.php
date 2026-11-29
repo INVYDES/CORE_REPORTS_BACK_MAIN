@@ -249,12 +249,12 @@ class LicenciaService
     {
         return [
             1 => $this->licenciaFallback(1, 'Gratis', 'trial', 0, null, 0, 2, 999999, 'Sin costo de por vida · 2 usuarios (1 admin + 1 técnico)'),
-            2 => $this->licenciaFallback(2, '5 usuarios - Mensual', 'mensual', 399, null, 30, 5, 999999, 'Hasta 5 usuarios (1 admin + 4 técnicos) · $399 MXN al mes · incluye 1 mes gratis'),
-            3 => $this->licenciaFallback(3, '5 usuarios - Anual', 'anual', 399, 3990, 30, 5, 999999, 'Hasta 5 usuarios (1 admin + 4 técnicos) · $3,990 MXN al año · incluye 1 mes gratis'),
-            4 => $this->licenciaFallback(4, '10 usuarios - Mensual', 'mensual', 699, null, 30, 10, 999999, 'Hasta 10 usuarios (2 admins + 8 técnicos) · $699 MXN al mes · incluye 1 mes gratis'),
-            5 => $this->licenciaFallback(5, '10 usuarios - Anual', 'anual', 699, 6990, 30, 10, 999999, 'Hasta 10 usuarios (2 admins + 8 técnicos) · $6,990 MXN al año · incluye 1 mes gratis'),
-            6 => $this->licenciaFallback(6, '30 usuarios - Mensual', 'mensual', 1999, null, 30, 30, 999999, 'Hasta 30 usuarios (5 admins + 25 técnicos) · $1,999 MXN al mes · incluye 1 mes gratis'),
-            7 => $this->licenciaFallback(7, '30 usuarios - Anual', 'anual', 1999, 19990, 30, 30, 999999, 'Hasta 30 usuarios (5 admins + 25 técnicos) · $19,990 MXN al año · incluye 1 mes gratis'),
+            2 => $this->licenciaFallback(2, '5 usuarios - Mensual', 'mensual', 849, null, 30, 5, 999999, 'Hasta 5 usuarios (1 admin + 4 técnicos) · $849 MXN al mes · incluye 1 mes gratis'),
+            3 => $this->licenciaFallback(3, '5 usuarios - Anual', 'anual', 849, 9339, 30, 5, 999999, 'Hasta 5 usuarios (1 admin + 4 técnicos) · $9,339 MXN al año · incluye 1 mes gratis'),
+            4 => $this->licenciaFallback(4, '10 usuarios - Mensual', 'mensual', 1499, null, 30, 10, 999999, 'Hasta 10 usuarios (2 admins + 8 técnicos) · $1,499 MXN al mes · incluye 1 mes gratis'),
+            5 => $this->licenciaFallback(5, '10 usuarios - Anual', 'anual', 1499, 16489, 30, 10, 999999, 'Hasta 10 usuarios (2 admins + 8 técnicos) · $16,489 MXN al año · incluye 1 mes gratis'),
+            6 => $this->licenciaFallback(6, '30 usuarios - Mensual', 'mensual', 4050, null, 30, 30, 999999, 'Hasta 30 usuarios (5 admins + 25 técnicos) · $4,050 MXN al mes · incluye 1 mes gratis'),
+            7 => $this->licenciaFallback(7, '30 usuarios - Anual', 'anual', 4050, 44550, 30, 30, 999999, 'Hasta 30 usuarios (5 admins + 25 técnicos) · $44,550 MXN al año · incluye 1 mes gratis'),
         ];
     }
 

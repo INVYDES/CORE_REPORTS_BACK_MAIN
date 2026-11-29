@@ -45,7 +45,7 @@ class CheckoutMercadoPagoTest extends TestCase
         $this->assertNotContains('credit_card', $excluidos);
         $this->assertNotContains('debit_card', $excluidos);
         $this->assertTrue($peticion['binary_mode']);
-        $this->assertSame(399.0, $peticion['items'][0]['unit_price']);
+        $this->assertSame(849.0, $peticion['items'][0]['unit_price']);
     }
 
     public function test_el_precio_anual_usa_precio_anual(): void
@@ -55,7 +55,7 @@ class CheckoutMercadoPagoTest extends TestCase
         $peticion = app(MercadoPagoCheckoutService::class)
             ->peticion($this->dependencia(), $anual, 'Ana', 'ana@empresa.com');
 
-        $this->assertSame(3990.0, $peticion['items'][0]['unit_price']);
+        $this->assertSame(9339.0, $peticion['items'][0]['unit_price']);
     }
 
     public function test_cambiar_a_plan_de_pago_devuelve_el_link_de_cobro(): void

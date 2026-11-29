@@ -37,7 +37,7 @@ class PagoTarjetaTest extends TestCase
         return $query['intento'];
     }
 
-    private function fakePago(string $status = 'approved', string $detalle = 'accredited', float $monto = 699): void
+    private function fakePago(string $status = 'approved', string $detalle = 'accredited', float $monto = 1499): void
     {
         Http::fake([
             'api.mercadopago.com/v1/payments' => Http::response([
@@ -77,7 +77,7 @@ class PagoTarjetaTest extends TestCase
 
         $this->getJson('/api/v1/licencias/intento/'.$this->codigoIntento($registro))
             ->assertOk()
-            ->assertJsonPath('data.monto', 699)
+            ->assertJsonPath('data.monto', 1499)
             ->assertJsonPath('data.public_key', 'TEST-public-key')
             ->assertJsonPath('data.email', 'tarjeta@empresa.com')
             ->assertJsonPath('data.estado', 'pendiente');
@@ -94,7 +94,7 @@ class PagoTarjetaTest extends TestCase
 
         // El monto lo fija el servidor, aunque el navegador mande otro.
         Http::assertSent(fn ($r) => $r->url() === 'https://api.mercadopago.com/v1/payments'
-            && $r['transaction_amount'] == 699
+            && $r['transaction_amount'] == 1499
             && $r['token'] === 'card-token-123'
             && $r->hasHeader('X-Idempotency-Key'));
 
