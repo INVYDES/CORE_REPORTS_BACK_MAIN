@@ -124,11 +124,37 @@ class LimiteAdminsPlanTest extends TestCase
         $admin = $this->usuario($dep, Usuario::ROLE_ADMIN_COM);
         $tecnico = $this->usuario($dep, Usuario::ROLE_TECNICO);
 
+        // Sin verificación de 2 pasos se rechaza
         $this->actingAs($admin, 'sanctum')
             ->putJson("/api/v1/usuarios/{$tecnico->id}", ['rol' => Usuario::ROLE_ADMIN_TEC])
+            ->assertStatus(422)
+            ->assertJsonPath('requiere_transferencia_admin', true);
+
+        $this->assertSame(Usuario::ROLE_TECNICO, (int) $tecnico->fresh()->rol);
+
+        // Con contraseña incorrecta se rechaza
+        $this->actingAs($admin, 'sanctum')
+            ->putJson("/api/v1/usuarios/{$tecnico->id}", [
+                'rol' => Usuario::ROLE_ADMIN_TEC,
+                'confirmar_cambio_admin' => true,
+                'password_admin' => 'incorrecta',
+            ])
             ->assertStatus(422);
 
         $this->assertSame(Usuario::ROLE_TECNICO, (int) $tecnico->fresh()->rol);
+
+        // Con verificación de 2 pasos válida: técnico pasa a Coordinador (1) y admin anterior pasa a Técnico (3)
+        $this->actingAs($admin, 'sanctum')
+            ->putJson("/api/v1/usuarios/{$tecnico->id}", [
+                'rol' => Usuario::ROLE_ADMIN_TEC,
+                'confirmar_cambio_admin' => true,
+                'password_admin' => 'password123',
+            ])
+            ->assertOk()
+            ->assertJsonPath('transferencia_admin', true);
+
+        $this->assertSame(Usuario::ROLE_ADMIN_TEC, (int) $tecnico->fresh()->rol);
+        $this->assertSame(Usuario::ROLE_TECNICO, (int) $admin->fresh()->rol);
     }
 
     public function test_editar_un_admin_existente_no_cuenta_contra_el_limite(): void

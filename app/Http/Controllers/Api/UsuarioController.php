@@ -9,6 +9,7 @@ use App\Services\LicenciaService;
 use App\Traits\EnsuresDependencia;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
@@ -66,7 +67,9 @@ class UsuarioController extends Controller
                 'apellidos' => 'required|string|max:100',
                 'email' => 'required|email|unique:usuarios,email',
                 'password' => ['required', 'string', 'min:6'],
-                'rol' => 'required|integer|in:0,1,2,3',
+                'rol' => 'required|integer|in:1,2,3',
+                'confirmar_cambio_admin' => 'sometimes|boolean',
+                'password_admin' => 'sometimes|nullable|string|max:200',
                 'numero_empleado' => [
                     'nullable',
                     'string',
@@ -92,13 +95,42 @@ class UsuarioController extends Controller
             $dep = $user->dependencia ?? Dependencia::find($depId);
             $rolesAdmin = [Usuario::ROLE_ADMIN_TEC, Usuario::ROLE_ADMIN_COM];
             $esNuevoAdmin = in_array((int) $data['rol'], $rolesAdmin, true);
+            $rolFinal = $esNuevoAdmin ? Usuario::ROLE_ADMIN_TEC : Usuario::ROLE_TECNICO;
+            $transferirAdmin = false;
 
             if ($dep) {
                 if ($esNuevoAdmin) {
-                    // El administrador se valida contra su propio cupo (1 admin por plan) y no cuenta como técnico.
                     $error = $this->errorLimiteAdmins($dep);
                     if ($error !== null) {
-                        return response()->json(['message' => $error, 'errors' => ['rol' => [$error]]], 422);
+                        // Si ya existe un Coordinador (Admin), permitir traspaso automático solo con verificación en 2 pasos
+                        if (empty($data['confirmar_cambio_admin'])) {
+                            return response()->json([
+                                'message' => $error,
+                                'requiere_transferencia_admin' => true,
+                                'errors' => ['rol' => [$error]],
+                            ], 422);
+                        }
+
+                        if (empty($data['password_admin']) || ! Hash::check((string) $data['password_admin'], (string) $user->password)) {
+                            return response()->json([
+                                'message' => 'Contraseña del coordinador actual incorrecta. No se realizó el cambio de rol.',
+                                'errors' => ['password_admin' => ['La contraseña actual es incorrecta.']],
+                            ], 422);
+                        }
+
+                        // El coordinador anterior pasará a Técnico: validar que exista cupo de técnicos
+                        if (! empty($dep->limite_usuarios) && $dep->limite_usuarios > 0) {
+                            $conteoTecnicos = Usuario::where('dependencia_id', $depId)
+                                ->whereNotIn('rol', $rolesAdmin)
+                                ->count();
+                            if ($conteoTecnicos >= $dep->limite_usuarios) {
+                                return response()->json([
+                                    'message' => 'No hay cupo libre de técnicos para convertir al coordinador actual en técnico (' . $dep->limite_usuarios . ' máx). Edita a un técnico existente para transferirle el rol de Coordinador.',
+                                ], 422);
+                            }
+                        }
+
+                        $transferirAdmin = true;
                     }
                 } elseif (! empty($dep->limite_usuarios) && $dep->limite_usuarios > 0) {
                     // El límite de usuarios de la licencia aplica solo a técnicos/operativos (excluyendo administradores).
@@ -138,19 +170,34 @@ class UsuarioController extends Controller
                     ->exists());
             }
 
-            $usuario = Usuario::create([
-                'nombre' => $data['nombre'],
-                'apellidos' => $data['apellidos'],
-                'email' => $data['email'],
-                'email_verified_at' => now(),
-                'password' => Hash::make($data['password']),
-                'rol' => (int) $data['rol'],
-                'numero_empleado' => $numeroEmpleado,
-                'dependencia_id' => $depId,
-                'estado' => true,
-            ]);
+            $usuario = DB::transaction(function () use ($data, $rolFinal, $numeroEmpleado, $depId, $transferirAdmin, $rolesAdmin): Usuario {
+                if ($transferirAdmin) {
+                    // Convertir al coordinador anterior automáticamente en Técnico
+                    Usuario::where('dependencia_id', $depId)
+                        ->whereIn('rol', $rolesAdmin)
+                        ->update(['rol' => Usuario::ROLE_TECNICO]);
+                }
 
-            return response()->json($usuario, 201);
+                return Usuario::create([
+                    'nombre' => $data['nombre'],
+                    'apellidos' => $data['apellidos'],
+                    'email' => $data['email'],
+                    'email_verified_at' => now(),
+                    'password' => Hash::make($data['password']),
+                    'rol' => $rolFinal,
+                    'numero_empleado' => $numeroEmpleado,
+                    'dependencia_id' => $depId,
+                    'estado' => true,
+                ]);
+            });
+
+            $resp = $usuario->toArray();
+            if ($transferirAdmin) {
+                $resp['transferencia_admin'] = true;
+                $resp['sesion_cambio_a_tecnico'] = true;
+            }
+
+            return response()->json($resp, 201);
         } catch (\Illuminate\Validation\ValidationException $e) {
             return response()->json([
                 'message' => 'Error de validación: ' . implode(', ', array_map(fn ($errs) => implode(' ', $errs), $e->errors())),
@@ -197,7 +244,9 @@ class UsuarioController extends Controller
                 'apellidos' => 'sometimes|string|max:100',
                 'email' => 'sometimes|email|unique:usuarios,email,'.$usuario->id,
                 'password' => ['sometimes', 'nullable', 'string', 'min:6'],
-                'rol' => 'sometimes|integer|in:0,1,2,3',
+                'rol' => 'sometimes|integer|in:1,2,3',
+                'confirmar_cambio_admin' => 'sometimes|boolean',
+                'password_admin' => 'sometimes|nullable|string|max:200',
                 'estado' => 'sometimes|boolean',
                 'numero_empleado' => [
                     'sometimes',
@@ -241,30 +290,80 @@ class UsuarioController extends Controller
                 }
             }
 
-            // Cambiar rol respeta los límites independientes: administradores vs técnicos.
+            // Cambiar rol respeta los límites independientes y permite transferir el rol de Coordinador (Admin)
+            // con verificación de 2 pasos (confirmación + contraseña del coordinador actual), convirtiendo
+            // automáticamente al coordinador anterior en Técnico.
             $rolesAdmin = [Usuario::ROLE_ADMIN_TEC, Usuario::ROLE_ADMIN_COM];
+            $transferirAdmin = false;
+
             if (array_key_exists('rol', $data)) {
                 $nuevoEsAdmin = in_array((int) $data['rol'], $rolesAdmin, true);
                 $actualEsAdmin = in_array((int) $usuario->rol, $rolesAdmin, true);
                 $dep = $usuario->dependencia ?? Dependencia::find($usuario->dependencia_id);
 
+                // Normalizar roles a Coordinador (1) o Técnico (3)
+                $data['rol'] = $nuevoEsAdmin ? Usuario::ROLE_ADMIN_TEC : Usuario::ROLE_TECNICO;
+
                 if ($nuevoEsAdmin && ! $actualEsAdmin) {
-                    $error = $dep ? $this->errorLimiteAdmins($dep, $usuario->id) : null;
-                    if ($error !== null) {
-                        return response()->json(['message' => $error, 'errors' => ['rol' => [$error]]], 422);
-                    }
-                } elseif (! $nuevoEsAdmin && $actualEsAdmin && $dep && ! empty($dep->limite_usuarios) && $dep->limite_usuarios > 0) {
-                    $conteoTecnicos = Usuario::where('dependencia_id', $dep->id)
-                        ->whereNotIn('rol', $rolesAdmin)
+                    $hayOtroAdmin = Usuario::where('dependencia_id', $usuario->dependencia_id)
+                        ->whereIn('rol', $rolesAdmin)
                         ->whereKeyNot($usuario->id)
+                        ->exists();
+
+                    if ($hayOtroAdmin) {
+                        // Requiere verificación de 2 pasos: confirmación explícita + contraseña del coordinador actual
+                        if (empty($data['confirmar_cambio_admin'])) {
+                            $msg = 'Para asignar el rol de Coordinador (Admin) a este técnico debes completar la verificación de 2 pasos. El coordinador actual pasará automáticamente a Técnico.';
+
+                            return response()->json([
+                                'message' => $msg,
+                                'requiere_transferencia_admin' => true,
+                                'errors' => ['rol' => [$msg]],
+                            ], 422);
+                        }
+
+                        if (empty($data['password_admin']) || ! Hash::check((string) $data['password_admin'], (string) $user->password)) {
+                            return response()->json([
+                                'message' => 'Contraseña del coordinador actual incorrecta. No se realizó el cambio de rol.',
+                                'errors' => ['password_admin' => ['La contraseña actual es incorrecta.']],
+                            ], 422);
+                        }
+
+                        $transferirAdmin = true;
+                    } else {
+                        $error = $dep ? $this->errorLimiteAdmins($dep, $usuario->id) : null;
+                        if ($error !== null) {
+                            return response()->json(['message' => $error, 'errors' => ['rol' => [$error]]], 422);
+                        }
+                    }
+                } elseif (! $nuevoEsAdmin && $actualEsAdmin) {
+                    // Impedir dejar la empresa sin Coordinador (Admin)
+                    $otrosAdmins = Usuario::where('dependencia_id', $usuario->dependencia_id)
+                        ->whereIn('rol', $rolesAdmin)
+                        ->whereKeyNot($usuario->id)
+                        ->where('estado', true)
                         ->count();
-                    if ($conteoTecnicos >= $dep->limite_usuarios) {
-                        $msg = 'Límite de técnicos alcanzado para tu empresa (' . $dep->limite_usuarios . ' máx).';
+                    if ($otrosAdmins === 0) {
+                        $msg = 'La empresa debe mantener un Coordinador (Admin). Para cambiar de coordinador, edita al técnico que asumirá el cargo y asígnale el rol de Coordinador (Admin).';
 
                         return response()->json(['message' => $msg, 'errors' => ['rol' => [$msg]]], 422);
                     }
+
+                    if ($dep && ! empty($dep->limite_usuarios) && $dep->limite_usuarios > 0) {
+                        $conteoTecnicos = Usuario::where('dependencia_id', $dep->id)
+                            ->whereNotIn('rol', $rolesAdmin)
+                            ->whereKeyNot($usuario->id)
+                            ->count();
+                        if ($conteoTecnicos >= $dep->limite_usuarios) {
+                            $msg = 'Límite de técnicos alcanzado para tu empresa (' . $dep->limite_usuarios . ' máx).';
+
+                            return response()->json(['message' => $msg, 'errors' => ['rol' => [$msg]]], 422);
+                        }
+                    }
                 }
             }
+
+            unset($data['confirmar_cambio_admin'], $data['password_admin']);
 
             $tieneColumnaVerificado = Schema::hasColumn('usuarios', 'email_verified_at');
 
@@ -281,9 +380,25 @@ class UsuarioController extends Controller
                 unset($data['password']);
             }
 
-            $usuario->update($data);
+            DB::transaction(function () use ($usuario, $data, $transferirAdmin, $rolesAdmin): void {
+                if ($transferirAdmin) {
+                    // El coordinador anterior pasa automáticamente a Técnico; el conteo neto de técnicos no cambia.
+                    Usuario::where('dependencia_id', $usuario->dependencia_id)
+                        ->whereIn('rol', $rolesAdmin)
+                        ->whereKeyNot($usuario->id)
+                        ->update(['rol' => Usuario::ROLE_TECNICO]);
+                }
 
-            return response()->json($usuario);
+                $usuario->update($data);
+            });
+
+            $resp = $usuario->fresh()->toArray();
+            if ($transferirAdmin) {
+                $resp['transferencia_admin'] = true;
+                $resp['sesion_cambio_a_tecnico'] = (int) $user->id !== (int) $usuario->id;
+            }
+
+            return response()->json($resp);
         } catch (\Illuminate\Validation\ValidationException $e) {
             return response()->json([
                 'message' => 'Error de validación: ' . implode(', ', array_map(fn ($errs) => implode(' ', $errs), $e->errors())),
