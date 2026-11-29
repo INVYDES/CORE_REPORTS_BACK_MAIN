@@ -19,7 +19,7 @@ final class GeminiClient
     {
         $cfg = ia_get_config();
         $this->apiKey = trim((string) ($apiKey ?? $cfg['gemini_api_key']));
-        $this->model = trim((string) ($model ?? $cfg['gemini_model'])) ?: 'gemini-2.5-flash';
+        $this->model = trim((string) ($model ?? $cfg['gemini_model'])) ?: 'gemini-3.8-flash';
         $this->timeoutSec = $timeoutSec ?? (int) $cfg['gemini_timeout_sec'];
     }
 

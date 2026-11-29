@@ -102,7 +102,7 @@ if (! function_exists('ia_get_config')) {
 
         $cached = [
             'gemini_api_key' => ia_env('GEMINI_API_KEY', $fileVars, ''),
-            'gemini_model' => ia_env('GEMINI_MODEL', $fileVars, 'gemini-2.5-flash'),
+            'gemini_model' => ia_env('GEMINI_MODEL', $fileVars, 'gemini-3.8-flash'),
             'gemini_timeout_sec' => $timeout,
             'cron_secret' => ia_env('IA_CRON_SECRET', $fileVars, ''),
             'db' => [
