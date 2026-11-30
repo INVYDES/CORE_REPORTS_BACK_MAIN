@@ -332,8 +332,10 @@ class UsuarioController extends Controller
                 $data['email_verified_at'] = $usuario->email_verified_at ?? now();
             }
 
+            $cambioPassword = false;
             if (! empty($data['password'])) {
                 $data['password'] = Hash::make($data['password']);
+                $cambioPassword = true;
                 if ($tieneColumnaVerificado) {
                     $data['email_verified_at'] = $usuario->email_verified_at ?? now();
                 }
@@ -341,7 +343,11 @@ class UsuarioController extends Controller
                 unset($data['password']);
             }
 
-            DB::transaction(function () use ($usuario, $data, $transferirAdmin, $rolesAdmin): void {
+            $cambioRol = array_key_exists('rol', $data) && (int) $data['rol'] !== (int) $usuario->rol;
+            $desactivado = array_key_exists('estado', $data) && $data['estado'] === false;
+            $tokenActualId = $user->currentAccessToken()?->id;
+
+            DB::transaction(function () use ($usuario, $user, $data, $transferirAdmin, $rolesAdmin, $cambioPassword, $cambioRol, $desactivado, $tokenActualId): void {
                 if ($transferirAdmin) {
                     // El coordinador anterior pasa automáticamente a Técnico; el conteo neto de técnicos no cambia.
                     Usuario::where('dependencia_id', $usuario->dependencia_id)
@@ -351,6 +357,16 @@ class UsuarioController extends Controller
                 }
 
                 $usuario->update($data);
+
+                if ($desactivado) {
+                    $usuario->tokens()->delete();
+                } elseif ($cambioPassword || $cambioRol) {
+                    if ((int) $usuario->id === (int) $user->id && $tokenActualId !== null) {
+                        $usuario->tokens()->where('id', '!=', $tokenActualId)->delete();
+                    } else {
+                        $usuario->tokens()->delete();
+                    }
+                }
             });
 
             $resp = $usuario->fresh()->toArray();

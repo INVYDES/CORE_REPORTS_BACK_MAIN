@@ -60,6 +60,12 @@ class EmpresaController extends Controller
             }
 
             $datos = $this->formatEmpresa($empresa);
+            $rolActual = (int) ($request->user()?->rol ?? 0);
+            if (! in_array($rolActual, [1, 2, 4], true)) {
+                $datos['rfc'] = null;
+                $datos['datosFacturacion'] = null;
+                $datos['datos_facturacion'] = null;
+            }
 
             return response()->json([
                 'success' => true,
@@ -243,6 +249,12 @@ class EmpresaController extends Controller
             $empresa->save();
 
             $datos = $this->formatEmpresa($empresa);
+            $rolActual = (int) ($request->user()?->rol ?? 0);
+            if (! in_array($rolActual, [1, 2, 4], true)) {
+                $datos['rfc'] = null;
+                $datos['datosFacturacion'] = null;
+                $datos['datos_facturacion'] = null;
+            }
 
             return response()->json([
                 'success' => true,
@@ -282,7 +294,7 @@ class EmpresaController extends Controller
 
             return response()->json([
                 'success' => false,
-                'message' => 'Error al guardar los datos de la empresa: ' . $e->getMessage(),
+                'message' => 'Error al guardar los datos de la empresa. Intenta nuevamente.',
             ], 500);
         }
     }
@@ -419,7 +431,7 @@ class EmpresaController extends Controller
 
             return response()->json([
                 'success' => false,
-                'message' => 'Error al subir el logotipo: ' . $e->getMessage(),
+                'message' => 'Error al subir el logotipo. Verifica el archivo e intenta nuevamente.',
             ], 500);
         }
     }
@@ -486,6 +498,16 @@ class EmpresaController extends Controller
         $activo = (bool) ($data['smtp_activo'] ?? $empresa->smtp_activo ?? false);
         $host = isset($data['smtp_host']) ? trim((string) $data['smtp_host']) : $empresa->smtp_host;
         $port = isset($data['smtp_port']) ? (int) $data['smtp_port'] : ($empresa->smtp_port ?: 587);
+
+        if ($host !== null && $host !== '') {
+            $errorRed = $this->validarDestinoSmtpSeguro((string) $host, (int) ($port ?: 587));
+            if ($errorRed !== null) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $errorRed,
+                ], 422);
+            }
+        }
         $enc = isset($data['smtp_encryption']) ? strtolower(trim((string) $data['smtp_encryption'])) : ($empresa->smtp_encryption ?: 'tls');
         $username = isset($data['smtp_username']) ? trim((string) $data['smtp_username']) : $empresa->smtp_username;
         $fromAddress = isset($data['smtp_from_address']) && trim((string) $data['smtp_from_address']) !== ''
@@ -570,6 +592,14 @@ class EmpresaController extends Controller
             ], 422);
         }
 
+        $errorRed = $this->validarDestinoSmtpSeguro($host, $port ?: 587);
+        if ($errorRed !== null) {
+            return response()->json([
+                'success' => false,
+                'message' => $errorRed,
+            ], 422);
+        }
+
         if (! filter_var($fromAddress, FILTER_VALIDATE_EMAIL)) {
             $fromAddress = filter_var($username, FILTER_VALIDATE_EMAIL) ? $username : 'no-reply@corereports.com';
         }
@@ -629,9 +659,65 @@ class EmpresaController extends Controller
 
             return response()->json([
                 'success' => false,
-                'message' => 'No se pudo conectar al servidor SMTP: ' . $e->getMessage(),
+                'message' => 'No se pudo conectar o autenticar con el servidor SMTP proporcionado. Verifica Host, Puerto, Cifrado y credenciales.',
             ], 422);
         }
+    }
+
+    /**
+     * Previene SSRF y escaneo de puertos internos restringiendo puertos SMTP estándar
+     * y bloqueando hosts/IPs locales, privados o reservados.
+     */
+    private function validarDestinoSmtpSeguro(string $host, int $port): ?string
+    {
+        $puertosPermitidos = [25, 465, 587, 2525];
+        if (! in_array($port, $puertosPermitidos, true)) {
+            return 'Puerto SMTP no permitido. Usa un puerto estándar (25, 465, 587 o 2525).';
+        }
+
+        $cleanHost = strtolower(trim($host, " \t\n\r\0\x0B[]"));
+        if ($cleanHost === '' || preg_match('/[\s\/\\\\:@]/', $cleanHost)) {
+            return 'El servidor SMTP (Host) no tiene un formato válido.';
+        }
+
+        if (
+            $cleanHost === 'localhost'
+            || str_ends_with($cleanHost, '.localhost')
+            || str_ends_with($cleanHost, '.local')
+            || str_ends_with($cleanHost, '.internal')
+        ) {
+            return 'El servidor SMTP no puede apuntar a direcciones locales o internas.';
+        }
+
+        $ipFlags = FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE;
+        if (filter_var($cleanHost, FILTER_VALIDATE_IP) !== false) {
+            if (filter_var($cleanHost, FILTER_VALIDATE_IP, $ipFlags) === false) {
+                return 'El servidor SMTP no puede apuntar a direcciones IP privadas o reservadas.';
+            }
+
+            return null;
+        }
+
+        if (! app()->runningUnitTests()) {
+            $ips = @gethostbynamel($cleanHost) ?: [];
+            if (function_exists('dns_get_record')) {
+                $aaaa = @dns_get_record($cleanHost, DNS_AAAA);
+                if (is_array($aaaa)) {
+                    foreach ($aaaa as $rec) {
+                        if (! empty($rec['ipv6'])) {
+                            $ips[] = $rec['ipv6'];
+                        }
+                    }
+                }
+            }
+            foreach (array_unique($ips) as $ip) {
+                if (filter_var($ip, FILTER_VALIDATE_IP, $ipFlags) === false) {
+                    return 'El servidor SMTP resuelve a una dirección IP interna o no permitida.';
+                }
+            }
+        }
+
+        return null;
     }
 
     /**

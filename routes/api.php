@@ -190,22 +190,3 @@ Route::prefix('v1')->group(function () {
     });
 }); // v1
 
-// Backward compatibility: rutas sin prefijo por 1 release
-Route::middleware('throttle:auth')->group(function () {
-    Route::post('/login', [AuthController::class, 'login']);
-});
-Route::middleware('throttle:registro')->group(function () {
-    Route::post('/public/register-compania', [AuthController::class, 'registerCompania']);
-});
-Route::middleware(['auth:sanctum', 'dependencia', 'licencia'])->group(function () {
-    Route::get('/me', [AuthController::class, 'me']);
-    Route::post('/logout', [AuthController::class, 'logout']);
-    Route::get('history', [HistoryController::class, 'index']);
-    Route::get('dashboard', [DashboardController::class, 'index']);
-    Route::get('empresa', [EmpresaController::class, 'show']);
-    Route::put('empresa', [EmpresaController::class, 'update']);
-    Route::post('empresa/logo', [EmpresaController::class, 'uploadLogo']);
-    Route::get('tecnicos', [TicketController::class, 'tecnicos']);
-    Route::get('encuestas/{idReporte}', [EncuestaController::class, 'porReporte']);
-    Route::get('reportes/export', [ReporteController::class, 'export']);
-});

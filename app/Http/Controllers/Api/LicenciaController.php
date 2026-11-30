@@ -298,11 +298,11 @@ class LicenciaController extends Controller
     public function webhookMercadoPago(Request $request): JsonResponse
     {
         try {
-            $secret = $this->cuenta->webhookSecret();
-            if ($secret && ! $this->firmaValida($request, $secret)) {
-                Log::warning('Webhook MP con firma inválida', ['ip' => $request->ip()]);
+            $secret = trim((string) $this->cuenta->webhookSecret());
+            if ($secret === '' || ! $this->firmaValida($request, $secret)) {
+                Log::warning('Webhook MP rechazado: firma inválida o secreto no configurado', ['ip' => $request->ip()]);
 
-                return response()->json(['status' => 'ok'], 200);
+                return response()->json(['message' => 'Firma inválida.'], 401);
             }
 
             $payload = $request->all();

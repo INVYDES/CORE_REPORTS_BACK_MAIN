@@ -29,6 +29,8 @@ class EncuestaController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        $this->authorize('create', Encuesta::class);
+
         $reporteId = (int) $request->input('reporte_id', $request->input('idReporte', 0));
         $calificacion = (int) $request->input('calificacion', 0);
         $comentario = $request->input('comentario', $request->input('comentarios'));

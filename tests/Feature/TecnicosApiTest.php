@@ -71,15 +71,13 @@ class TecnicosApiTest extends TestCase
         $this->assertSame($tecnico->id, $fila['idUsuario']);
     }
 
-    public function test_endpoint_legacy_sin_prefijo_v1_responde_igual(): void
+    public function test_endpoint_legacy_sin_prefijo_v1_ya_no_esta_expuesto(): void
     {
         $dep = $this->dependencia('Legacy');
         $admin = $this->usuario($dep, ['rol' => 1]);
 
         $this->actingAs($admin, 'sanctum')
             ->getJson('/api/tecnicos')
-            ->assertOk()
-            ->assertJsonPath('success', true)
-            ->assertJsonCount(1, 'data');
+            ->assertNotFound();
     }
 }

@@ -160,9 +160,8 @@ final class GeminiClient
         }
 
         $url = sprintf(
-            'https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s',
-            rawurlencode($this->model),
-            rawurlencode($this->apiKey)
+            'https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent',
+            rawurlencode($this->model)
         );
 
         $body = [
@@ -201,18 +200,25 @@ final class GeminiClient
             ];
         }
 
-        curl_setopt_array($ch, [
+        $curlOpts = [
             CURLOPT_POST => true,
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_HTTPHEADER => [
                 'Content-Type: application/json',
                 'Accept: application/json',
+                'x-goog-api-key: ' . $this->apiKey,
             ],
             CURLOPT_POSTFIELDS => $jsonBody,
             CURLOPT_TIMEOUT => $this->timeoutSec,
             CURLOPT_CONNECTTIMEOUT => min(5, $this->timeoutSec),
             CURLOPT_SSL_VERIFYPEER => true,
-        ]);
+            CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
+        ];
+        if (defined('CURLOPT_SSL_EC_CURVES')) {
+            // Evita fragmentación MTU en OpenSSL 3.5+ (ML-KEM ClientHello > 1500B en redes NAT compartidas) manteniendo TLS 1.3
+            $curlOpts[CURLOPT_SSL_EC_CURVES] = 'X25519:P-256:P-384';
+        }
+        curl_setopt_array($ch, $curlOpts);
 
         $raw = curl_exec($ch);
         $curlErr = curl_error($ch);

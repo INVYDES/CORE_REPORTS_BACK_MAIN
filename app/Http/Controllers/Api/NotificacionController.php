@@ -40,11 +40,11 @@ class NotificacionController extends Controller
         if ($request->filled('referencia_tipo')) {
             $q->where('referencia_tipo', $request->string('referencia_tipo'));
         }
-        $esTecnico = $user && $user->rol === 3;
-        if ($request->filled('usuario_id') && ! $esTecnico) {
+        $esOperativo = $user && in_array((int) $user->rol, [Usuario::ROLE_TECNICO, Usuario::ROLE_AUXILIAR], true);
+        if ($request->filled('usuario_id') && ! $esOperativo) {
             $q->where('usuario_id', (int) $request->get('usuario_id'));
-        } elseif ($esTecnico) {
-            // Técnicos solo ven notificaciones dirigidas a ellos (por usuario_id o por email de destinatario) o broadcast
+        } elseif ($esOperativo) {
+            // Técnicos y auxiliares solo ven notificaciones dirigidas a ellos (por usuario_id o por email) o broadcast
             $q->where(function ($sub) use ($user) {
                 $sub->where('usuario_id', $user->id)
                     ->orWhere('destinatario', $user->email)
@@ -218,7 +218,7 @@ class NotificacionController extends Controller
     {
         $user = $this->authUser($request);
         $q = Notificacion::whereNull('leida_at');
-        if ($user && $user->rol === 3) {
+        if ($user && in_array((int) $user->rol, [Usuario::ROLE_TECNICO, Usuario::ROLE_AUXILIAR], true)) {
             $q->where(function ($sub) use ($user) {
                 $sub->where('usuario_id', $user->id)
                     ->orWhere('destinatario', $user->email);

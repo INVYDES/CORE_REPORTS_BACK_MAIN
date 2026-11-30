@@ -453,6 +453,23 @@ class ConfigPanelController extends Controller
                     'message' => 'Debes ingresar la contraseña SMTP antes de activar el servicio de correo.',
                 ], 422);
             }
+
+            $portCheck = (int) ($data['mail_port'] ?? 587);
+            $errorRed = $this->validarDestinoSmtpSeguro($host, $portCheck ?: 587);
+            if ($errorRed !== null) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $errorRed,
+                ], 422);
+            }
+        } elseif (! empty($data['mail_host'])) {
+            $errorRed = $this->validarDestinoSmtpSeguro(trim((string) $data['mail_host']), (int) ($data['mail_port'] ?? 587) ?: 587);
+            if ($errorRed !== null) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $errorRed,
+                ], 422);
+            }
         }
 
         $this->configService->guardarCorreo($data, $usuario->usuario);
@@ -505,6 +522,14 @@ class ConfigPanelController extends Controller
             ], 422);
         }
 
+        $errorRed = $this->validarDestinoSmtpSeguro($host, $port ?: 587);
+        if ($errorRed !== null) {
+            return response()->json([
+                'success' => false,
+                'message' => $errorRed,
+            ], 422);
+        }
+
         $mailerName = 'plataforma_smtp_test';
         $scheme = $enc === 'ssl' ? 'smtps' : 'smtp';
 
@@ -553,9 +578,64 @@ class ConfigPanelController extends Controller
 
             return response()->json([
                 'success' => false,
-                'message' => 'No se pudo enviar el correo de prueba: '.$e->getMessage(),
+                'message' => 'No se pudo conectar o autenticar con el servidor SMTP proporcionado. Verifica Host, Puerto, Cifrado y credenciales.',
             ], 422);
         }
+    }
+
+    /**
+     * Previene SSRF y escaneo de puertos internos en configuración/pruebas SMTP.
+     */
+    private function validarDestinoSmtpSeguro(string $host, int $port): ?string
+    {
+        $puertosPermitidos = [25, 465, 587, 2525];
+        if (! in_array($port, $puertosPermitidos, true)) {
+            return 'Puerto SMTP no permitido. Usa un puerto estándar (25, 465, 587 o 2525).';
+        }
+
+        $cleanHost = strtolower(trim($host, " \t\n\r\0\x0B[]"));
+        if ($cleanHost === '' || preg_match('/[\s\/\\\\:@]/', $cleanHost)) {
+            return 'El servidor SMTP (Host) no tiene un formato válido.';
+        }
+
+        if (
+            $cleanHost === 'localhost'
+            || str_ends_with($cleanHost, '.localhost')
+            || str_ends_with($cleanHost, '.local')
+            || str_ends_with($cleanHost, '.internal')
+        ) {
+            return 'El servidor SMTP no puede apuntar a direcciones locales o internas.';
+        }
+
+        $ipFlags = FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE;
+        if (filter_var($cleanHost, FILTER_VALIDATE_IP) !== false) {
+            if (filter_var($cleanHost, FILTER_VALIDATE_IP, $ipFlags) === false) {
+                return 'El servidor SMTP no puede apuntar a direcciones IP privadas o reservadas.';
+            }
+
+            return null;
+        }
+
+        if (! app()->runningUnitTests()) {
+            $ips = @gethostbynamel($cleanHost) ?: [];
+            if (function_exists('dns_get_record')) {
+                $aaaa = @dns_get_record($cleanHost, DNS_AAAA);
+                if (is_array($aaaa)) {
+                    foreach ($aaaa as $rec) {
+                        if (! empty($rec['ipv6'])) {
+                            $ips[] = $rec['ipv6'];
+                        }
+                    }
+                }
+            }
+            foreach (array_unique($ips) as $ip) {
+                if (filter_var($ip, FILTER_VALIDATE_IP, $ipFlags) === false) {
+                    return 'El servidor SMTP resuelve a una dirección IP interna o no permitida.';
+                }
+            }
+        }
+
+        return null;
     }
 
     /**

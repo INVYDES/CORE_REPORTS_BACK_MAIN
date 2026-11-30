@@ -13,7 +13,7 @@ class EnsureSuperAdmin
     {
         $user = $request->user();
 
-        if (! $user instanceof Usuario || ! $user->isSuperAdmin()) {
+        if (! $user instanceof Usuario || ! $user->estado || $user->trashed() || ! $user->isSuperAdmin()) {
             return response()->json(['message' => 'No tienes permisos de plataforma.'], 403);
         }
 

@@ -1,7 +1,7 @@
 <?php
 
 return [
-    'enabled' => env('TELESCOPE_ENABLED', true),
+    'enabled' => env('TELESCOPE_ENABLED', false),
     'domain' => env('TELESCOPE_DOMAIN'),
     'path' => env('TELESCOPE_PATH', 'telescope'),
     'driver' => env('TELESCOPE_DRIVER', 'database'),

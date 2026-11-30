@@ -18,10 +18,10 @@ class EncuestaPolicy
         return $encuesta->dependencia_id === $user->dependencia_id;
     }
 
-    /** Responder encuestas: cualquier miembro de la dependencia excepto técnicos. */
+    /** Responder encuestas: cualquier miembro de la dependencia excepto técnicos y auxiliares. */
     public function create(Usuario $user): bool
     {
-        return $user->rol !== RolUsuario::Tecnico->value;
+        return ! in_array((int) $user->rol, [RolUsuario::Tecnico->value, RolUsuario::Auxiliar->value], true);
     }
 
     public function delete(Usuario $user, Encuesta $encuesta): bool
