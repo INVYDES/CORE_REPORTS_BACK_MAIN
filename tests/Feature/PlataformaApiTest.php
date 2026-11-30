@@ -147,4 +147,26 @@ class PlataformaApiTest extends TestCase
             ->assertOk()
             ->assertJsonPath('user.rol', 4);
     }
+
+    public function test_conteo_usuarios_por_cliente_solo_incluye_tecnicos_y_auxiliares(): void
+    {
+        $plataforma = $this->plataforma();
+        $super = $this->usuario($plataforma, Usuario::ROLE_SUPER_ADMIN, 'super@core.com');
+        $cliente = $this->dependencia(['limite_usuarios' => 5]);
+
+        // 1 Admin Tec + 1 Admin Com (no deben contarse en usuarios_count)
+        $this->usuario($cliente, Usuario::ROLE_ADMIN_TEC, 'admin1@demo.com');
+        $this->usuario($cliente, Usuario::ROLE_ADMIN_COM, 'admin2@demo.com');
+
+        // 2 Técnicos + 1 Auxiliar (sí deben contarse = 3)
+        $this->usuario($cliente, Usuario::ROLE_TECNICO, 'tec1@demo.com');
+        $this->usuario($cliente, Usuario::ROLE_TECNICO, 'tec2@demo.com');
+        $this->usuario($cliente, Usuario::ROLE_AUXILIAR, 'aux1@demo.com');
+
+        $this->actingAs($super, 'sanctum')
+            ->getJson('/api/v1/plataforma/dependencias')
+            ->assertOk()
+            ->assertJsonPath('data.0.usuarios_count', 3)
+            ->assertJsonPath('data.0.limite_usuarios', 5);
+    }
 }

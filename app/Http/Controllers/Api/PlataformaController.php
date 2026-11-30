@@ -372,7 +372,10 @@ class PlataformaController extends Controller
     private function conteos(): array
     {
         return [
-            'usuarios',
+            'usuarios as usuarios_count' => fn (Builder $q) => $q->whereIn('rol', [
+                Usuario::ROLE_TECNICO,
+                Usuario::ROLE_AUXILIAR,
+            ]),
             'tickets as tickets_count' => fn (Builder $q) => $q->withoutGlobalScope(DependenciaScope::class),
             'servicios as servicios_count' => fn (Builder $q) => $q->withoutGlobalScope(DependenciaScope::class),
             'reportes as reportes_count' => fn (Builder $q) => $q->withoutGlobalScope(DependenciaScope::class),
