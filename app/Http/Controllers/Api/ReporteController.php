@@ -971,7 +971,20 @@ class ReporteController extends Controller
         $areaNombre = $e($meta['areaTexto'] ?? ($reporte->area?->nombre ?? 'Área General'));
         $responsableArea = $e($meta['responsable'] ?? ($reporte->responsable ? trim($reporte->responsable->nombre.' '.$reporte->responsable->apellidos) : '—'));
 
-        $categoria = $e(ucfirst((string) ($reporte->categoria ?? '—')));
+        $catMap = [
+            'preventivo' => 'MANTENIMIENTO PREVENTIVO',
+            'correctivo' => 'MANTENIMIENTO CORRECTIVO',
+            'instalacion' => 'INSTALACIÓN',
+            'mejora' => 'MEJORA',
+            'diagnostico' => 'DIAGNÓSTICO',
+        ];
+        $rawCat = trim((string) ($reporte->categoria ?? ''));
+        $categoriaUpper = $rawCat !== ''
+            ? ($catMap[mb_strtolower($rawCat)] ?? mb_strtoupper($rawCat))
+            : '';
+        $subtituloReporte = $categoriaUpper !== ''
+            ? 'REPORTE DE SERVICIO / ' . $e($categoriaUpper)
+            : 'REPORTE DE SERVICIO';
         $fallaRaw = $meta['falla'] ?? $meta['fallaLibre'] ?? ($reporte->ticket?->asunto ?? 'Sin falla reportada.');
         $conclusionRaw = $meta['conclusion'] ?? ($reporte->estatus === 'finalizado' ? 'Trabajo finalizado satisfactoriamente.' : 'Trabajo en proceso, pendiente de finalización.');
 
@@ -1065,50 +1078,53 @@ class ReporteController extends Controller
         }
 
         $logoHtml = $logoSrc
-            ? "<img src=\"{$logoSrc}\" style=\"max-height:60px;max-width:90%;\" />"
-            : "<div style=\"font-size:18px;font-weight:bold;\">".substr($empresaNombre, 0, 4)."</div>";
+            ? "<img src=\"{$logoSrc}\" style=\"max-height:52px;max-width:92%;\" />"
+            : "<div style=\"font-size:16pt;font-weight:bold;color:#0f172a;\">".substr($empresaNombre, 0, 4)."</div>";
 
         $html = "<!DOCTYPE html><html lang=\"es\"><head><meta charset=\"UTF-8\"><style>
+            @page { size: letter portrait; margin: 36mm 10mm 10mm 10mm; }
             * { box-sizing: border-box; }
-            body { font-family: DejaVu Sans, sans-serif; font-size: 9.5pt; color: #000000; margin: 0; padding: 18px 24px; line-height: 1.45; }
-            .header-box { width: 100%; border-collapse: collapse; border: 2px solid #000000; margin-bottom: 18px; }
-            .header-logo-td { width: 27%; border-right: 2px solid #000000; text-align: center; vertical-align: middle; padding: 6px; }
-            .header-info-td { width: 73%; padding: 0; vertical-align: middle; }
-            .header-company-title { font-size: 13pt; font-weight: bold; text-align: center; padding: 6px 4px; border-bottom: 2px solid #000000; text-transform: uppercase; }
-            .header-folio-bar { background: #9ca3af; color: #ffffff; font-size: 11pt; font-weight: bold; text-align: center; padding: 4px; border-bottom: 2px solid #000000; }
-            .header-report-title { font-size: 9.5pt; font-weight: bold; text-align: center; padding: 4px; text-transform: uppercase; }
-            .section-heading { font-weight: bold; font-size: 10pt; margin-top: 14px; margin-bottom: 6px; text-transform: uppercase; color: #000000; }
-            .section-content { font-size: 9.5pt; margin-bottom: 14px; }
-            .meta-grid-table { width: 100%; border-collapse: collapse; font-size: 9.5pt; margin-bottom: 12px; }
-            .meta-grid-table td { padding: 2px 4px; vertical-align: top; }
-            .separator-line { border: none; border-top: 2px solid #000000; margin: 14px 0; }
-            .tiempos-line { font-size: 9.5pt; margin-top: 12px; margin-bottom: 14px; }
-            .signatures-wrap { margin-top: 40px; page-break-inside: avoid; }
+            body { font-family: DejaVu Sans, sans-serif; font-size: 9pt; color: #0f172a; margin: 0; padding: 0; line-height: 1.4; }
+            .running-header { position: fixed; top: -26mm; left: 0; right: 0; height: 22mm; }
+            .header-box { width: 100%; border-collapse: collapse; border: 1.5pt solid #475569; table-layout: fixed; background: #ffffff; }
+            .header-logo-td { width: 26%; height: 22mm; border-right: 1.5pt solid #475569; text-align: center; vertical-align: middle; padding: 3px 6px; background: #ffffff; }
+            .header-company-td { width: 55%; height: 9mm; border-right: 1.5pt solid #475569; border-bottom: 1.5pt solid #475569; font-size: 9.5pt; font-weight: bold; text-align: center; vertical-align: middle; padding: 2px 6px; text-transform: uppercase; color: #0f172a; background: #ffffff; }
+            .header-page-td { width: 19%; height: 9mm; border-bottom: 1.5pt solid #475569; background: #edf3f8; text-align: center; vertical-align: middle; padding: 2px 4px; font-size: 8pt; font-weight: bold; color: #0f172a; }
+            .header-subtitle-td { height: 13mm; border-right: 1.5pt solid #475569; font-size: 9pt; font-weight: bold; text-align: center; vertical-align: middle; padding: 3px 6px; text-transform: uppercase; color: #0f172a; background: #ffffff; }
+            .header-folio-td { height: 13mm; background: #1e293b; color: #ffffff; font-size: 8.5pt; font-weight: bold; text-align: center; vertical-align: middle; padding: 3px 4px; }
+            .section-heading { font-weight: bold; font-size: 9.5pt; margin-top: 10px; margin-bottom: 4px; text-transform: uppercase; color: #0f172a; page-break-after: avoid; }
+            .section-content { font-size: 9pt; margin-bottom: 10px; }
+            .meta-grid-table { width: 100%; border-collapse: collapse; font-size: 8.8pt; margin-bottom: 8px; }
+            .meta-grid-table td { padding: 2px 4px; vertical-align: top; color: #0f172a; }
+            .separator-line { border: none; border-top: 1.5pt solid #334155; margin: 8px 0 10px 0; }
+            .tiempos-line { font-size: 9pt; margin-top: 8px; margin-bottom: 12px; page-break-inside: avoid; }
+            .signatures-wrap { margin-top: 28px; page-break-inside: avoid; }
             .sig-table { width: 100%; border-collapse: collapse; }
             .sig-td { width: 44%; vertical-align: bottom; }
-            .sig-label { font-size: 10pt; font-weight: bold; margin-bottom: 28px; }
-            .sig-line { border-top: 1px solid #000000; width: 100%; }
-            .sig-subtext { text-align: center; font-size: 8pt; font-weight: bold; letter-spacing: 0.5px; margin-top: 4px; }
-            .footer-caption { text-align: center; font-size: 7.5pt; font-style: italic; color: #64748b; margin-top: 20px; }
+            .sig-label { font-size: 9pt; font-weight: bold; margin-bottom: 34px; color: #0f172a; }
+            .sig-line { border-top: 1pt solid #0f172a; width: 100%; }
+            .sig-subtext { text-align: center; font-size: 8pt; font-weight: bold; letter-spacing: 0.5px; margin-top: 4px; color: #0f172a; }
         </style></head><body>
-            <table class=\"header-box\">
-                <tr>
-                    <td class=\"header-logo-td\">{$logoHtml}</td>
-                    <td class=\"header-info-td\">
-                        <div class=\"header-company-title\">{$empresaNombre}</div>
-                        <div class=\"header-folio-bar\">{$folio}</div>
-                        <div class=\"header-report-title\">REPORTE DE MANTENIMIENTO / ORDEN DE TRABAJO ({$categoria})</div>
-                    </td>
-                </tr>
-            </table>
+            <div class=\"running-header\">
+                <table class=\"header-box\">
+                    <tr>
+                        <td rowspan=\"2\" class=\"header-logo-td\">{$logoHtml}</td>
+                        <td class=\"header-company-td\">{$empresaNombre}</td>
+                        <td class=\"header-page-td\">&nbsp;</td>
+                    </tr>
+                    <tr>
+                        <td class=\"header-subtitle-td\">{$subtituloReporte}</td>
+                        <td class=\"header-folio-td\">{$folio}</td>
+                    </tr>
+                </table>
+            </div>
 
             <div class=\"section-heading\">DATOS GENERALES</div>
             <table class=\"meta-grid-table\">
                 <tr><td style=\"width:50%;\"><b>Responsable:</b> {$creador}</td><td style=\"width:50%;\"><b>OT/OC/Ticket:</b> {$origenFolio}</td></tr>
-                <tr><td><b>Puesto:</b> {$puesto}</td><td><b>Fecha de solicitud:</b> {$fecha}</td></tr>
-                <tr><td><b>No. Empleado:</b> {$numEmpleado}</td><td><b>Area:</b> {$areaNombre}</td></tr>
-                <tr><td><b>Fecha:</b> {$fecha}</td><td><b>Responsable de Area:</b> {$responsableArea}</td></tr>
-                <tr><td><b>Correos:</b> {$correo}</td><td></td></tr>
+                <tr><td><b>Puesto:</b> {$puesto}</td><td><b>Área:</b> {$areaNombre}</td></tr>
+                <tr><td><b>No. Empleado:</b> {$numEmpleado}</td><td><b>Responsable de Área:</b> {$responsableArea}</td></tr>
+                <tr><td><b>Fecha:</b> {$fecha}</td><td><b>Correos:</b> {$correo}</td></tr>
             </table>
 
             <hr class=\"separator-line\" />
@@ -1133,75 +1149,22 @@ class ReporteController extends Controller
                 <table class=\"sig-table\">
                     <tr>
                         <td class=\"sig-td\">
-                            <div class=\"sig-label\">Reviso:</div>
+                            <div class=\"sig-label\">Revisó:</div>
                             <div class=\"sig-line\"></div>
                             <div class=\"sig-subtext\">NOMBRE Y FIRMA</div>
                         </td>
                         <td style=\"width:12%;\"></td>
                         <td class=\"sig-td\">
-                            <div class=\"sig-label\">Elaboro:</div>
+                            <div class=\"sig-label\">Elaboró:</div>
                             <div class=\"sig-line\"></div>
                             <div class=\"sig-subtext\">NOMBRE Y FIRMA</div>
                         </td>
                     </tr>
                 </table>
-                <div class=\"footer-caption\">Generado con CoreReports para {$empresaNombre}</div>
             </div>
         </body></html>";
 
-        // 1. Barryvdh\DomPDF\Facade\Pdf (versión moderna 2.x / 3.x)
-        if (class_exists('Barryvdh\\DomPDF\\Facade\\Pdf')) {
-            $facadeClass = 'Barryvdh\\DomPDF\\Facade\\Pdf';
-            $pdf = $facadeClass::loadHTML($html)->setPaper('letter', 'portrait');
-            if (method_exists($pdf, 'setOptions')) {
-                $pdf->setOptions(['isRemoteEnabled' => false, 'isHtml5ParserEnabled' => true, 'defaultFont' => 'DejaVu Sans']);
-            }
-            return $pdf;
-        }
-
-        // 2. Barryvdh\DomPDF\Facade (versión clásica 0.x / 1.x)
-        if (class_exists('Barryvdh\\DomPDF\\Facade')) {
-            $facadeClass = 'Barryvdh\\DomPDF\\Facade';
-            $pdf = $facadeClass::loadHTML($html)->setPaper('letter', 'portrait');
-            if (method_exists($pdf, 'setOptions')) {
-                $pdf->setOptions(['isRemoteEnabled' => false, 'isHtml5ParserEnabled' => true, 'defaultFont' => 'DejaVu Sans']);
-            }
-            return $pdf;
-        }
-
-        // 3. Alias global 'PDF'
-        if (class_exists('PDF')) {
-            $pdf = \PDF::loadHTML($html)->setPaper('letter', 'portrait');
-            if (method_exists($pdf, 'setOptions')) {
-                $pdf->setOptions(['isRemoteEnabled' => false, 'isHtml5ParserEnabled' => true, 'defaultFont' => 'DejaVu Sans']);
-            }
-            return $pdf;
-        }
-
-        // 4. Contenedor IoC de Laravel 'dompdf.wrapper'
-        if (app()->bound('dompdf.wrapper')) {
-            $pdf = app('dompdf.wrapper')->loadHTML($html)->setPaper('letter', 'portrait');
-            if (method_exists($pdf, 'setOptions')) {
-                $pdf->setOptions(['isRemoteEnabled' => false, 'isHtml5ParserEnabled' => true, 'defaultFont' => 'DejaVu Sans']);
-            }
-            return $pdf;
-        }
-
-        // 5. Registrar ServiceProvider manualmente si la clase existe pero no fue autodescubierta
-        if (class_exists('Barryvdh\\DomPDF\\ServiceProvider')) {
-            try {
-                app()->register('Barryvdh\\DomPDF\\ServiceProvider');
-                if (app()->bound('dompdf.wrapper')) {
-                    $pdf = app('dompdf.wrapper')->loadHTML($html)->setPaper('letter', 'portrait');
-                    return $pdf;
-                }
-            } catch (\Throwable) {
-                // Continuar a otros métodos
-            }
-        }
-
-        // 6. Dompdf nativo (dompdf/dompdf)
-        if (!class_exists('Dompdf\\Dompdf')) {
+        if (! class_exists('Dompdf\\Dompdf')) {
             $manualAutoload = base_path('vendor/dompdf/dompdf/src/Autoloader.php');
             if (file_exists($manualAutoload)) {
                 require_once $manualAutoload;
@@ -1224,6 +1187,12 @@ class ReporteController extends Controller
             $dompdf->setPaper('letter', 'portrait');
             $dompdf->render();
 
+            // Estampar "PÁGINA: X de Y" centrado en la celda superior derecha (#edf3f8) en todas las páginas
+            $canvas = $dompdf->getCanvas();
+            $fontMetrics = $dompdf->getFontMetrics();
+            $font = $fontMetrics->getFont('DejaVu Sans', 'bold') ?: $fontMetrics->getFont('Helvetica', 'bold');
+            $canvas->page_text(496.0, 36.2, 'PÁGINA: {PAGE_NUM} de {PAGE_COUNT}', $font, 8.0, [0.06, 0.09, 0.16]);
+
             return new class($dompdf) {
                 public function __construct(private \Dompdf\Dompdf $dompdf) {}
                 public function output(): string {
@@ -1238,7 +1207,7 @@ class ReporteController extends Controller
             };
         }
 
-        // 7. Fallback nativo: si DomPDF no está en vendor, usar ReportePdfService (cero dependencias externas)
+        // Fallback nativo: si DomPDF no está en vendor, usar ReportePdfService (cero dependencias externas)
         return new \App\Services\ReportePdfService($reporte);
     }
 

@@ -11,8 +11,10 @@ class ReportePdfService
     private int $currentPage = -1;
     private float $pageWidth = 612.0;
     private float $pageHeight = 792.0;
-    private float $marginLeft = 36.0;
-    private float $contentWidth = 540.0;
+    private float $marginLeft = 28.35; // 10 mm = 1 cm exacto
+    private float $contentWidth = 555.3; // 612 - 2 * 28.35 (195.9 mm)
+    private float $bodyTopY = 690.0; // Debajo de margen superior 1 cm + cabecera repetible
+    private float $bodyMinY = 38.0; // Margen inferior >= 1 cm (28.35 pt)
     private ?string $cachedPdf = null;
 
     public function __construct(private Reporte $reporte) {}
@@ -139,7 +141,7 @@ class ReportePdfService
         return $lines;
     }
 
-    private function drawSectionBox(string $title, string $content, float &$y, float $minY = 70.0): void
+    private function drawSectionBox(string $title, string $content, float &$y, float $minY = 38.0): void
     {
         $raw = trim($content);
         if ($raw === '') {
@@ -153,7 +155,7 @@ class ReportePdfService
         }
 
         $allLines = [];
-        $charsPerLine = 100;
+        $charsPerLine = 102;
         foreach ($paragraphs as $p) {
             $pLines = $this->wrapText($p, $charsPerLine);
             foreach ($pLines as $l) {
@@ -168,16 +170,16 @@ class ReportePdfService
         $lineHeight = 12.5;
         $totalHeight = 18.0 + (count($allLines) * $lineHeight) + 8.0;
 
-        // Si no cabe en la página actual, saltar a nueva página
-        if ($y - $totalHeight < $minY) {
+        // Si no cabe ni el título + primera línea en la página actual, saltar a nueva página debajo de cabecera
+        if ($y - min($totalHeight, 36.0) < $minY) {
             $this->newPage();
-            $y = 740.0;
+            $y = $this->bodyTopY;
         }
 
         $x = $this->marginLeft;
 
         // Título de la sección en negrita negro mayúsculas (igual que en Vista Previa)
-        $this->text($x, $y - 12.0, mb_strtoupper($title), 'F2', 9.5, [0, 0, 0]);
+        $this->text($x, $y - 12.0, mb_strtoupper($title), 'F2', 9.5, [0.06, 0.09, 0.16]);
         $y -= 16.0;
 
         // Párrafos limpios con texto oscuro sin recuadros azules
@@ -185,11 +187,11 @@ class ReportePdfService
         foreach ($allLines as $line) {
             if ($textY < $minY) {
                 $this->newPage();
-                $y = 740.0;
+                $y = $this->bodyTopY;
                 $textY = $y - 10.0;
             }
             if ($line !== '') {
-                $this->text($x, $textY, $line, 'F1', 8.5, [0.12, 0.16, 0.23]);
+                $this->text($x, $textY, $line, 'F1', 8.5, [0.06, 0.09, 0.16]);
             }
             $textY -= $lineHeight;
         }
@@ -227,7 +229,20 @@ class ReportePdfService
         $areaNombre = $meta['areaTexto'] ?? ($this->reporte->area?->nombre ?? 'Área General');
         $responsableArea = $meta['responsable'] ?? ($this->reporte->responsable ? trim($this->reporte->responsable->nombre.' '.$this->reporte->responsable->apellidos) : '—');
 
-        $categoria = ucfirst((string) ($this->reporte->categoria ?? 'General'));
+        $catMap = [
+            'preventivo' => 'MANTENIMIENTO PREVENTIVO',
+            'correctivo' => 'MANTENIMIENTO CORRECTIVO',
+            'instalacion' => 'INSTALACIÓN',
+            'mejora' => 'MEJORA',
+            'diagnostico' => 'DIAGNÓSTICO',
+        ];
+        $rawCat = trim((string) ($this->reporte->categoria ?? ''));
+        $categoriaUpper = $rawCat !== ''
+            ? ($catMap[mb_strtolower($rawCat)] ?? mb_strtoupper($rawCat))
+            : '';
+        $subtituloReporte = $categoriaUpper !== ''
+            ? "REPORTE DE SERVICIO / {$categoriaUpper}"
+            : 'REPORTE DE SERVICIO';
         $falla = $meta['falla'] ?? $meta['fallaLibre'] ?? ($this->reporte->ticket?->asunto ?? 'Sin falla reportada.');
         $conclusion = $meta['conclusion'] ?? ($this->reporte->estatus === 'finalizado' ? 'Trabajo finalizado satisfactoriamente.' : 'Trabajo en proceso, pendiente de finalización.');
 
@@ -258,64 +273,31 @@ class ReportePdfService
         $this->newPage();
         $x = $this->marginLeft;
         $w = $this->contentWidth;
-        $y = 756.0;
+        $y = $this->bodyTopY;
 
-        // ================= HEADER INSTITUCIONAL (IDÉNTICO A VISTA PREVIA) =================
-        $headerH = 58.0;
-        $headerY = $y - $headerH;
-        $logoColW = 140.0;
-
-        // Marco exterior negro 2px
-        $this->rect($x, $headerY, $w, $headerH, [1, 1, 1], [0, 0, 0], 2.0);
-        // Separador vertical entre celda de logo y datos
-        $this->line($x + $logoColW, $headerY, $x + $logoColW, $headerY + $headerH, [0, 0, 0], 2.0);
-
-        // Logo o iniciales en celda izquierda
-        $this->text($x + 35.0, $headerY + 22.0, mb_substr($empresaNombre, 0, 4), 'F2', 18.0, [0, 0, 0]);
-
-        // Celda derecha:
-        $infoX = $x + $logoColW;
-        $infoW = $w - $logoColW;
-
-        // 1. Título de la empresa en negro negrita mayúsculas
-        $this->text($infoX + 16.0, $headerY + 43.0, mb_strtoupper($empresaNombre), 'F2', 11.5, [0, 0, 0]);
-        $this->line($infoX, $headerY + 37.0, $x + $w, $headerY + 37.0, [0, 0, 0], 1.5);
-
-        // 2. Barra de folio en gris #9ca3af (RGB: 0.61, 0.64, 0.69) con texto blanco
-        $this->rect($infoX, $headerY + 19.0, $infoW, 18.0, [0.61, 0.64, 0.69], [0, 0, 0], 1.5);
-        $this->text($infoX + 16.0, $headerY + 24.5, $folio, 'F2', 10.5, [1, 1, 1]);
-
-        // 3. Subtítulo del reporte
-        $this->text($infoX + 16.0, $headerY + 6.0, "REPORTE DE MANTENIMIENTO / ORDEN DE TRABAJO ({$categoria})", 'F2', 8.0, [0, 0, 0]);
-
-        $y = $headerY - 14.0;
-
-        // ================= DATOS GENERALES (SIN RECUADROS AZULES) =================
-        $this->text($x, $y - 10.0, 'DATOS GENERALES', 'F2', 10.0, [0, 0, 0]);
+        // ================= DATOS GENERALES =================
+        $this->text($x, $y - 10.0, 'DATOS GENERALES', 'F2', 9.5, [0.06, 0.09, 0.16]);
         $y -= 16.0;
 
         $col1 = $x;
-        $col2 = $x + 270.0;
+        $col2 = $x + 277.0;
         $lineY = $y - 8.0;
         $dy = 13.0;
 
-        $this->text($col1, $lineY, 'Responsable: ' . $creador, 'F1', 8.5, [0, 0, 0]);
-        $this->text($col2, $lineY, 'OT/OC/Ticket: ' . $origenFolio, 'F1', 8.5, [0, 0, 0]);
+        $this->text($col1, $lineY, 'Responsable: ' . $creador, 'F1', 8.5, [0.06, 0.09, 0.16]);
+        $this->text($col2, $lineY, 'OT/OC/Ticket: ' . $origenFolio, 'F1', 8.5, [0.06, 0.09, 0.16]);
         $lineY -= $dy;
 
-        $this->text($col1, $lineY, 'Puesto: ' . $puesto, 'F1', 8.5, [0, 0, 0]);
-        $this->text($col2, $lineY, 'Fecha de solicitud: ' . $fecha, 'F1', 8.5, [0, 0, 0]);
+        $this->text($col1, $lineY, 'Puesto: ' . $puesto, 'F1', 8.5, [0.06, 0.09, 0.16]);
+        $this->text($col2, $lineY, 'Área: ' . $areaNombre, 'F1', 8.5, [0.06, 0.09, 0.16]);
         $lineY -= $dy;
 
-        $this->text($col1, $lineY, 'No. Empleado: ' . $numEmpleado, 'F1', 8.5, [0, 0, 0]);
-        $this->text($col2, $lineY, 'Área: ' . $areaNombre, 'F1', 8.5, [0, 0, 0]);
+        $this->text($col1, $lineY, 'No. Empleado: ' . $numEmpleado, 'F1', 8.5, [0.06, 0.09, 0.16]);
+        $this->text($col2, $lineY, 'Responsable de Área: ' . $responsableArea, 'F1', 8.5, [0.06, 0.09, 0.16]);
         $lineY -= $dy;
 
-        $this->text($col1, $lineY, 'Fecha: ' . $fecha, 'F1', 8.5, [0, 0, 0]);
-        $this->text($col2, $lineY, 'Responsable de Área: ' . $responsableArea, 'F1', 8.5, [0, 0, 0]);
-        $lineY -= $dy;
-
-        $this->text($col1, $lineY, 'Correos: ' . $correo, 'F1', 8.5, [0, 0, 0]);
+        $this->text($col1, $lineY, 'Fecha: ' . $fecha, 'F1', 8.5, [0.06, 0.09, 0.16]);
+        $this->text($col2, $lineY, 'Correos: ' . $correo, 'F1', 8.5, [0.06, 0.09, 0.16]);
 
         $y = $lineY - 8.0;
 
@@ -329,59 +311,67 @@ class ReportePdfService
         $this->drawSectionBox('CONCLUSIÓN DEL SERVICIO', $conclusion, $y);
 
         // ================= TIEMPOS =================
-        if ($y - 36.0 < 70.0) {
+        if ($y - 36.0 < $this->bodyMinY) {
             $this->newPage();
-            $y = 740.0;
+            $y = $this->bodyTopY;
         }
 
         if ($esEnTercero) {
             $strTiempos1 = "Tiempos:   Salida Base: {$salidaBase}   Llegada a Sitio: {$llegadaSitio}   Inicio: {$inicio}   Fin: {$fin}   Regreso a Base: {$regresoBase}";
             $strTiempos2 = "Trabajo Neto: {$totalHoras}     Tiempo de Arrastre: {$tiempoArrastre}";
-            $this->text($x, $y - 12.0, $strTiempos1, 'F2', 8.5, [0, 0, 0]);
-            $this->text($x, $y - 26.0, $strTiempos2, 'F2', 8.5, [0, 0, 0]);
+            $this->text($x, $y - 12.0, $strTiempos1, 'F2', 8.5, [0.06, 0.09, 0.16]);
+            $this->text($x, $y - 26.0, $strTiempos2, 'F2', 8.5, [0.06, 0.09, 0.16]);
             $y -= 36.0;
         } else {
             $strTiempos = "Tiempos:     Inicio: {$inicio}     Fin: {$fin}     Total: {$totalHoras}";
-            $this->text($x, $y - 12.0, $strTiempos, 'F2', 9.0, [0, 0, 0]);
+            $this->text($x, $y - 12.0, $strTiempos, 'F2', 9.0, [0.06, 0.09, 0.16]);
             $y -= 22.0;
         }
 
         // ================= MATERIALES (SI TIENE) =================
         if ($this->reporte->materiales->isNotEmpty()) {
-            $matRows = count($this->reporte->materiales);
-            $matTotalH = 16.0 + 14.0 + ($matRows * 12.0);
-
-            if ($y - $matTotalH < 70.0) {
+            if ($y - 46.0 < $this->bodyMinY) {
                 $this->newPage();
-                $y = 740.0;
+                $y = $this->bodyTopY;
             }
 
             // Título
-            $this->text($x, $y - 12.0, 'MATERIALES UTILIZADOS', 'F2', 9.5, [0, 0, 0]);
+            $this->text($x, $y - 12.0, 'MATERIALES UTILIZADOS', 'F2', 9.5, [0.06, 0.09, 0.16]);
             $y -= 16.0;
 
-            // Encabezado de tabla en gris claro con borde negro
-            $this->rect($x, $y - 13.0, $w, 13.0, [0.94, 0.96, 0.98], [0, 0, 0], 1.0);
-            $this->text($x + 6.0, $y - 9.5, 'Item', 'F2', 7.5, [0, 0, 0]);
-            $this->text($x + 40.0, $y - 9.5, 'Descripción del Material', 'F2', 7.5, [0, 0, 0]);
-            $this->text($x + 380.0, $y - 9.5, 'Cantidad', 'F2', 7.5, [0, 0, 0]);
-            $this->text($x + 460.0, $y - 9.5, 'Unidad', 'F2', 7.5, [0, 0, 0]);
+            // Encabezado de tabla en gris azulado con borde
+            $this->rect($x, $y - 13.0, $w, 13.0, [0.93, 0.95, 0.97], [0.28, 0.33, 0.41], 1.0);
+            $this->text($x + 6.0, $y - 9.5, 'Item', 'F2', 7.5, [0.06, 0.09, 0.16]);
+            $this->text($x + 40.0, $y - 9.5, 'Descripción', 'F2', 7.5, [0.06, 0.09, 0.16]);
+            $this->text($x + 390.0, $y - 9.5, 'Cantidad', 'F2', 7.5, [0.06, 0.09, 0.16]);
+            $this->text($x + 470.0, $y - 9.5, 'Unidad', 'F2', 7.5, [0.06, 0.09, 0.16]);
             $y -= 13.0;
 
-            // Filas con borde negro fino
+            // Filas con salto de página limpio si excede el margen inferior de 1 cm
             foreach ($this->reporte->materiales as $idx => $mat) {
+                if ($y - 12.0 < $this->bodyMinY) {
+                    $this->newPage();
+                    $y = $this->bodyTopY;
+                    $this->rect($x, $y - 13.0, $w, 13.0, [0.93, 0.95, 0.97], [0.28, 0.33, 0.41], 1.0);
+                    $this->text($x + 6.0, $y - 9.5, 'Item', 'F2', 7.5, [0.06, 0.09, 0.16]);
+                    $this->text($x + 40.0, $y - 9.5, 'Descripción', 'F2', 7.5, [0.06, 0.09, 0.16]);
+                    $this->text($x + 390.0, $y - 9.5, 'Cantidad', 'F2', 7.5, [0.06, 0.09, 0.16]);
+                    $this->text($x + 470.0, $y - 9.5, 'Unidad', 'F2', 7.5, [0.06, 0.09, 0.16]);
+                    $y -= 13.0;
+                }
+
                 $itemNum = (string) ($idx + 1);
                 $matNom = (string) ($mat->material?->nombre ?? 'Material');
                 $matCant = (string) $mat->cantidad;
                 $matUni = (string) ($mat->material?->unidad_medida ?? 'Pza');
 
                 $fillRow = ($idx % 2 === 1) ? [0.98, 0.98, 0.99] : [1, 1, 1];
-                $this->rect($x, $y - 12.0, $w, 12.0, $fillRow, [0.75, 0.75, 0.75], 0.5);
+                $this->rect($x, $y - 12.0, $w, 12.0, $fillRow, [0.28, 0.33, 0.41], 0.6);
 
-                $this->text($x + 6.0, $y - 9.0, $itemNum, 'F1', 7.5, [0, 0, 0]);
-                $this->text($x + 40.0, $y - 9.0, mb_strimwidth($matNom, 0, 60, '...'), 'F1', 7.5, [0, 0, 0]);
-                $this->text($x + 380.0, $y - 9.0, $matCant, 'F1', 7.5, [0, 0, 0]);
-                $this->text($x + 460.0, $y - 9.0, $matUni, 'F1', 7.5, [0, 0, 0]);
+                $this->text($x + 6.0, $y - 9.0, $itemNum, 'F1', 7.5, [0.06, 0.09, 0.16]);
+                $this->text($x + 40.0, $y - 9.0, mb_strimwidth($matNom, 0, 62, '...'), 'F1', 7.5, [0.06, 0.09, 0.16]);
+                $this->text($x + 390.0, $y - 9.0, $matCant, 'F1', 7.5, [0.06, 0.09, 0.16]);
+                $this->text($x + 470.0, $y - 9.0, $matUni, 'F1', 7.5, [0.06, 0.09, 0.16]);
 
                 $y -= 12.0;
             }
@@ -389,35 +379,75 @@ class ReportePdfService
         }
 
         // ================= FIRMAS =================
-        if ($y - 75.0 < 55.0) {
+        if ($y - 68.0 < $this->bodyMinY) {
             $this->newPage();
-            $y = 740.0;
+            $y = $this->bodyTopY;
         }
 
-        $sigY = $y - 60.0;
-        $sigW = 200.0;
+        $sigY = $y - 58.0;
+        $sigW = 210.0;
 
-        // Firma Reviso
-        $this->text($x + 20.0, $sigY + 38.0, 'Revisó:', 'F2', 9.0, [0, 0, 0]);
-        $this->line($x + 20.0, $sigY + 12.0, $x + 20.0 + $sigW, $sigY + 12.0, [0, 0, 0], 1.0);
-        $this->text($x + 65.0, $sigY + 2.0, 'NOMBRE Y FIRMA', 'F2', 7.5, [0, 0, 0]);
+        // Firma Revisó
+        $this->text($x + 12.0, $sigY + 38.0, 'Revisó:', 'F2', 9.0, [0.06, 0.09, 0.16]);
+        $this->line($x + 12.0, $sigY + 12.0, $x + 12.0 + $sigW, $sigY + 12.0, [0.06, 0.09, 0.16], 1.0);
+        $this->text($x + 64.0, $sigY + 2.0, 'NOMBRE Y FIRMA', 'F2', 7.5, [0.06, 0.09, 0.16]);
 
-        // Firma Elaboro
-        $sigX2 = $x + $w - $sigW - 20.0;
-        $this->text($sigX2, $sigY + 38.0, 'Elaboró:', 'F2', 9.0, [0, 0, 0]);
-        $this->line($sigX2, $sigY + 12.0, $sigX2 + $sigW, $sigY + 12.0, [0, 0, 0], 1.0);
-        $this->text($sigX2 + 45.0, $sigY + 2.0, 'NOMBRE Y FIRMA', 'F2', 7.5, [0, 0, 0]);
+        // Firma Elaboró
+        $sigX2 = $x + $w - $sigW - 12.0;
+        $this->text($sigX2, $sigY + 38.0, 'Elaboró:', 'F2', 9.0, [0.06, 0.09, 0.16]);
+        $this->line($sigX2, $sigY + 12.0, $sigX2 + $sigW, $sigY + 12.0, [0.06, 0.09, 0.16], 1.0);
+        $this->text($sigX2 + 52.0, $sigY + 2.0, 'NOMBRE Y FIRMA', 'F2', 7.5, [0.06, 0.09, 0.16]);
 
-        // ================= FOOTERS =================
+        // ================= CABECERA REPETIDA EN TODAS LAS PÁGINAS (MARGEN 1 CM = 28.35 PT) =================
         $totalPages = count($this->pages);
+        $hdrTop = $this->pageHeight - 28.35; // 763.65 pt (1 cm desde borde superior)
+        $hdrH = 60.0;
+        $hdrBottom = $hdrTop - $hdrH; // 703.65 pt
+        $row1H = 25.0;
+        $rowSplitY = $hdrTop - $row1H; // 738.65 pt
+        $col1W = round($w * 0.26, 2); // 144.38 pt
+        $col2W = round($w * 0.55, 2); // 305.42 pt
+        $col3W = $w - $col1W - $col2W; // 105.50 pt
+        $col2X = $x + $col1W;
+        $col3X = $col2X + $col2W;
+        $borderRgb = [0.28, 0.33, 0.41]; // #475569
+
         for ($i = 0; $i < $totalPages; $i++) {
             $this->currentPage = $i;
-            $pageNumStr = sprintf('Página %d de %d', $i + 1, $totalPages);
-            $footerStr = "Generado con CoreReports para {$empresaNombre} — Folio: {$folio}";
+            $pageLabel = sprintf('PÁGINA: %d de %d', $i + 1, $totalPages);
 
-            $this->line($x, 32.0, $x + $w, 32.0, [0.85, 0.88, 0.92], 0.8);
-            $this->text($x, 22.0, $footerStr, 'F3', 7.0, [0.50, 0.55, 0.60]);
-            $this->text($x + $w - 65.0, 22.0, $pageNumStr, 'F3', 7.0, [0.50, 0.55, 0.60]);
+            // Marco base blanco
+            $this->rect($x, $hdrBottom, $w, $hdrH, [1, 1, 1], $borderRgb, 1.4);
+            // Fondo celda superior derecha (#edf3f8)
+            $this->rect($col3X, $rowSplitY, $col3W, $row1H, [0.93, 0.95, 0.97], $borderRgb, 1.2);
+            // Fondo celda inferior derecha (#1e293b)
+            $this->rect($col3X, $hdrBottom, $col3W, $hdrH - $row1H, [0.12, 0.16, 0.23], $borderRgb, 1.2);
+
+            // Líneas divisorias internas
+            $this->line($col2X, $hdrBottom, $col2X, $hdrTop, $borderRgb, 1.2);
+            $this->line($col2X, $rowSplitY, $x + $w, $rowSplitY, $borderRgb, 1.2);
+
+            // Columna izquierda: iniciales empresa
+            $initials = mb_strtoupper(mb_substr($empresaNombre, 0, 4));
+            $this->text($x + 42.0, $hdrBottom + 23.0, $initials, 'F2', 16.0, [0.06, 0.09, 0.16]);
+
+            // Columna central fila 1: Nombre de la empresa centrado aprox.
+            $empUpper = mb_strimwidth(mb_strtoupper($empresaNombre), 0, 46, '...');
+            $empOffset = max(8.0, ($col2W - (mb_strlen($empUpper) * 5.3)) / 2.0);
+            $this->text($col2X + $empOffset, $rowSplitY + 8.5, $empUpper, 'F2', 9.5, [0.06, 0.09, 0.16]);
+
+            // Columna central fila 2: REPORTE DE SERVICIO / {CATEGORÍA}
+            $subUpper = mb_strimwidth($subtituloReporte, 0, 50, '...');
+            $subOffset = max(8.0, ($col2W - (mb_strlen($subUpper) * 4.9)) / 2.0);
+            $this->text($col2X + $subOffset, $hdrBottom + 13.5, $subUpper, 'F2', 8.8, [0.06, 0.09, 0.16]);
+
+            // Columna derecha fila 1: PÁGINA: X de Y
+            $pgOffset = max(8.0, ($col3W - (mb_strlen($pageLabel) * 4.6)) / 2.0);
+            $this->text($col3X + $pgOffset, $rowSplitY + 9.0, $pageLabel, 'F2', 8.0, [0.06, 0.09, 0.16]);
+
+            // Columna derecha fila 2: Folio en blanco
+            $folOffset = max(6.0, ($col3W - (mb_strlen($folio) * 4.8)) / 2.0);
+            $this->text($col3X + $folOffset, $hdrBottom + 13.5, $folio, 'F2', 8.5, [1, 1, 1]);
         }
     }
 
