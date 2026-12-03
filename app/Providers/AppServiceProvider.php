@@ -25,6 +25,7 @@ class AppServiceProvider extends ServiceProvider
         \App\Models\MaterialCatalogo::class => \App\Policies\MaterialPolicy::class,
         \App\Models\Usuario::class => \App\Policies\UsuarioPolicy::class,
         \App\Models\Encuesta::class => \App\Policies\EncuestaPolicy::class,
+        \App\Models\Contrato::class => \App\Policies\ContratoPolicy::class,
     ];
 
     public function register(): void

@@ -47,7 +47,7 @@ class Ticket extends Model
     protected $table = 'tickets';
 
     protected $fillable = [
-        'dependencia_id', 'area_id', 'equipo_id', 'folio', 'asunto', 'descripcion',
+        'dependencia_id', 'area_id', 'equipo_id', 'contrato_id', 'partida_numero', 'folio', 'asunto', 'descripcion',
         'solicitante', 'cargo', 'prioridad', 'estatus', 'fecha_solicitud', 'fecha_atencion',
         'fecha_limite', 'sla_horas', 'usuario_asignado_id', 'categoria_especialidad',
     ];
@@ -57,6 +57,7 @@ class Ticket extends Model
         'fecha_atencion' => 'datetime',
         'fecha_limite' => 'datetime',
         'sla_horas' => 'integer',
+        'partida_numero' => 'integer',
     ];
 
     protected static function booted(): void
@@ -118,6 +119,12 @@ class Ticket extends Model
     public function equipo(): BelongsTo
     {
         return $this->belongsTo(Equipo::class, 'equipo_id');
+    }
+
+    /** @return BelongsTo<Contrato, $this> */
+    public function contrato(): BelongsTo
+    {
+        return $this->belongsTo(Contrato::class, 'contrato_id');
     }
 
     /** @return HasMany<TicketHistorial, $this> */

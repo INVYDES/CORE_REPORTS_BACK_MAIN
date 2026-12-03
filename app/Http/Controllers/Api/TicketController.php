@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Area;
+use App\Models\Contrato;
 use App\Models\Equipo;
 use App\Models\Ticket;
 use App\Models\Usuario;
@@ -114,14 +115,15 @@ class TicketController extends Controller
 
     public function index(Request $request): JsonResponse
     {
+        Contrato::ensureSchema();
         $user = $request->user() ?? auth()->user();
         // La sincronización hace UPDATEs: solo en la primera página, no en cada
-        // página cuando el front recorre el listado completo.
+        // página cuando el listado completo se recorre.
         if ($user && isset($user->dependencia_id) && (int) $request->get('page', 1) <= 1) {
             $this->sincronizarTicketsConReportesFinalizados((int) $user->dependencia_id);
         }
 
-        $q = Ticket::with(['asignado', 'area', 'equipo']);
+        $q = Ticket::with(['asignado', 'area', 'equipo', 'contrato:id,tipo,numero,cantidad_partidas,area_id']);
 
         if ($user && in_array((int) $user->rol, [Usuario::ROLE_TECNICO, Usuario::ROLE_AUXILIAR], true)) {
             $q->where('usuario_asignado_id', $user->id);
@@ -264,11 +266,12 @@ class TicketController extends Controller
 
     public function show(Request $request, Ticket $ticket): JsonResponse
     {
+        Contrato::ensureSchema();
         $this->ensureOwnDependencia($request, $ticket);
         $this->sincronizarTicketsConReportesFinalizados((int) $ticket->dependencia_id);
         $ticket->refresh();
 
-        return response()->json($ticket->load(['asignado', 'area', 'equipo', 'historial', 'reportes' => fn ($q) => $q->with('creador:id,nombre,apellidos')->orderBy('fecha_inicio')->orderBy('id')]));
+        return response()->json($ticket->load(['asignado', 'area', 'equipo', 'contrato:id,tipo,numero,cantidad_partidas,area_id', 'historial', 'reportes' => fn ($q) => $q->with('creador:id,nombre,apellidos')->orderBy('fecha_inicio')->orderBy('id')]));
     }
 
     private function ticketEstaCerrado(Ticket $ticket): bool
@@ -297,6 +300,8 @@ class TicketController extends Controller
             'usuario_asignado_id' => 'sometimes|nullable|integer',
             'area_id' => 'sometimes|nullable|integer',
             'equipo_id' => 'sometimes|nullable|integer',
+            'contrato_id' => 'sometimes|nullable|integer',
+            'partida_numero' => 'sometimes|nullable|integer|min:1',
         ]);
 
         if (array_key_exists('usuario_asignado_id', $data)) {
@@ -324,6 +329,19 @@ class TicketController extends Controller
         }
         if (array_key_exists('equipo_id', $data)) {
             $data['equipo_id'] = $this->resolveFk($request, 'equipo_id', Equipo::class);
+        }
+        if (array_key_exists('contrato_id', $data)) {
+            $data['contrato_id'] = $this->resolveFk($request, 'contrato_id', Contrato::class);
+            if ($data['contrato_id'] === null) {
+                $data['partida_numero'] = null;
+            }
+        }
+        $targetContratoId = array_key_exists('contrato_id', $data) ? $data['contrato_id'] : $ticket->contrato_id;
+        if ($targetContratoId && array_key_exists('partida_numero', $data) && $data['partida_numero'] !== null) {
+            $contrato = Contrato::withoutGlobalScopes()->find($targetContratoId);
+            if ($contrato && (int) $data['partida_numero'] > (int) $contrato->cantidad_partidas) {
+                return response()->json(['message' => 'La partida seleccionada excede las partidas del contrato.'], 422);
+            }
         }
 
         $estatusPrevio = strtolower((string) $ticket->estatus);
@@ -357,7 +375,35 @@ class TicketController extends Controller
             // Aislamiento total: el módulo IA nunca debe afectar el cierre de tickets
         }
 
-        return response()->json($ticket->load(['asignado', 'area', 'equipo']));
+        return response()->json($ticket->load(['asignado', 'area', 'equipo', 'contrato:id,tipo,numero,cantidad_partidas,area_id']));
+    }
+
+    public function asignarContrato(Request $request, Ticket $ticket): JsonResponse
+    {
+        Contrato::ensureSchema();
+        $this->authorize('update', $ticket);
+
+        $data = $request->validate([
+            'contrato_id' => 'nullable|integer',
+            'partida_numero' => 'nullable|integer|min:1',
+        ]);
+
+        $contratoId = $this->resolveFk($request, 'contrato_id', Contrato::class);
+        $partida = $contratoId ? ($data['partida_numero'] ?? 1) : null;
+
+        if ($contratoId !== null) {
+            $contrato = Contrato::withoutGlobalScopes()->find($contratoId);
+            if ($contrato && $partida > (int) $contrato->cantidad_partidas) {
+                return response()->json(['message' => 'La partida seleccionada excede las partidas del contrato.'], 422);
+            }
+        }
+
+        $ticket->forceFill([
+            'contrato_id' => $contratoId,
+            'partida_numero' => $partida,
+        ])->save();
+
+        return response()->json($ticket->load(['asignado', 'area', 'equipo', 'contrato:id,tipo,numero,cantidad_partidas,area_id']));
     }
 
     public function destroy(Ticket $ticket): JsonResponse

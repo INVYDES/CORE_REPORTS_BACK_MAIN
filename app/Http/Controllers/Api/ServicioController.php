@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Area;
+use App\Models\Contrato;
 use App\Models\Equipo;
 use App\Models\Servicio;
 use App\Models\Usuario;
@@ -111,12 +112,13 @@ class ServicioController extends Controller
 
     public function index(Request $request): JsonResponse
     {
+        Contrato::ensureSchema();
         $user = $request->user() ?? auth()->user();
         if ($user && isset($user->dependencia_id) && (int) $request->get('page', 1) <= 1) {
             $this->sincronizarServiciosConReportesFinalizados((int) $user->dependencia_id);
         }
 
-        $q = Servicio::with(['asignado', 'area', 'equipo']);
+        $q = Servicio::with(['asignado', 'area', 'equipo', 'contrato:id,tipo,numero,cantidad_partidas,area_id']);
 
         if ($user && in_array((int) $user->rol, [Usuario::ROLE_TECNICO, Usuario::ROLE_AUXILIAR], true)) {
             $q->where('usuario_asignado_id', $user->id);
@@ -146,6 +148,7 @@ class ServicioController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        Contrato::ensureSchema();
         $this->authorize('create', Servicio::class);
 
         if ($request->filled('prioridad')) {
@@ -165,6 +168,8 @@ class ServicioController extends Controller
             'usuario_asignado_id' => 'nullable|integer',
             'area_id' => 'nullable|integer',
             'equipo_id' => 'nullable|integer',
+            'contrato_id' => 'nullable|integer',
+            'partida_numero' => 'nullable|integer|min:1',
         ]);
 
         $user = $this->authUser($request);
@@ -177,6 +182,15 @@ class ServicioController extends Controller
         }
         $data['area_id'] = $this->resolveFk($request, 'area_id', Area::class);
         $data['equipo_id'] = $this->resolveFk($request, 'equipo_id', Equipo::class);
+        $data['contrato_id'] = $this->resolveFk($request, 'contrato_id', Contrato::class);
+        if ($data['contrato_id'] === null) {
+            $data['partida_numero'] = null;
+        } else {
+            $contrato = Contrato::withoutGlobalScopes()->find($data['contrato_id']);
+            if ($contrato && ! empty($data['partida_numero']) && (int) $data['partida_numero'] > (int) $contrato->cantidad_partidas) {
+                return response()->json(['message' => 'La partida seleccionada excede las partidas del contrato.'], 422);
+            }
+        }
         $data['estatus'] = $data['estatus'] ?? 'programado';
 
         $servicio = DB::transaction(function () use ($data, $depId) {
@@ -212,16 +226,17 @@ class ServicioController extends Controller
             // Aislamiento total: el módulo IA nunca debe afectar el alta de servicios
         }
 
-        return response()->json($servicio->load(['asignado', 'area', 'equipo']), 201);
+        return response()->json($servicio->load(['asignado', 'area', 'equipo', 'contrato:id,tipo,numero,cantidad_partidas,area_id']), 201);
     }
 
     public function show(Request $request, Servicio $servicio): JsonResponse
     {
+        Contrato::ensureSchema();
         $this->ensureOwnDependencia($request, $servicio);
         $this->sincronizarServiciosConReportesFinalizados((int) $servicio->dependencia_id);
         $servicio->refresh();
 
-        return response()->json($servicio->load(['asignado', 'area', 'equipo', 'historial', 'reportes' => fn ($q) => $q->with('creador:id,nombre,apellidos')->orderBy('fecha_inicio')->orderBy('id')]));
+        return response()->json($servicio->load(['asignado', 'area', 'equipo', 'contrato:id,tipo,numero,cantidad_partidas,area_id', 'historial', 'reportes' => fn ($q) => $q->with('creador:id,nombre,apellidos')->orderBy('fecha_inicio')->orderBy('id')]));
     }
 
     private function servicioEstaCerrado(Servicio $servicio): bool
@@ -255,6 +270,8 @@ class ServicioController extends Controller
             'usuario_asignado_id' => 'sometimes|nullable|integer',
             'area_id' => 'sometimes|nullable|integer',
             'equipo_id' => 'sometimes|nullable|integer',
+            'contrato_id' => 'sometimes|nullable|integer',
+            'partida_numero' => 'sometimes|nullable|integer|min:1',
         ]);
 
         if (array_key_exists('usuario_asignado_id', $data)) {
@@ -279,6 +296,19 @@ class ServicioController extends Controller
         }
         if (array_key_exists('equipo_id', $data)) {
             $data['equipo_id'] = $this->resolveFk($request, 'equipo_id', Equipo::class);
+        }
+        if (array_key_exists('contrato_id', $data)) {
+            $data['contrato_id'] = $this->resolveFk($request, 'contrato_id', Contrato::class);
+            if ($data['contrato_id'] === null) {
+                $data['partida_numero'] = null;
+            }
+        }
+        $targetContratoId = array_key_exists('contrato_id', $data) ? $data['contrato_id'] : $servicio->contrato_id;
+        if ($targetContratoId && array_key_exists('partida_numero', $data) && $data['partida_numero'] !== null) {
+            $contrato = Contrato::withoutGlobalScopes()->find($targetContratoId);
+            if ($contrato && (int) $data['partida_numero'] > (int) $contrato->cantidad_partidas) {
+                return response()->json(['message' => 'La partida seleccionada excede las partidas del contrato.'], 422);
+            }
         }
 
         $estatusPrevio = strtolower((string) $servicio->estatus);
@@ -311,7 +341,35 @@ class ServicioController extends Controller
             // Aislamiento total: el módulo IA nunca debe afectar el cierre de servicios
         }
 
-        return response()->json($servicio->load(['asignado', 'area', 'equipo']));
+        return response()->json($servicio->load(['asignado', 'area', 'equipo', 'contrato:id,tipo,numero,cantidad_partidas,area_id']));
+    }
+
+    public function asignarContrato(Request $request, Servicio $servicio): JsonResponse
+    {
+        Contrato::ensureSchema();
+        $this->authorize('update', $servicio);
+
+        $data = $request->validate([
+            'contrato_id' => 'nullable|integer',
+            'partida_numero' => 'nullable|integer|min:1',
+        ]);
+
+        $contratoId = $this->resolveFk($request, 'contrato_id', Contrato::class);
+        $partida = $contratoId ? ($data['partida_numero'] ?? 1) : null;
+
+        if ($contratoId !== null) {
+            $contrato = Contrato::withoutGlobalScopes()->find($contratoId);
+            if ($contrato && $partida > (int) $contrato->cantidad_partidas) {
+                return response()->json(['message' => 'La partida seleccionada excede las partidas del contrato.'], 422);
+            }
+        }
+
+        $servicio->forceFill([
+            'contrato_id' => $contratoId,
+            'partida_numero' => $partida,
+        ])->save();
+
+        return response()->json($servicio->load(['asignado', 'area', 'equipo', 'contrato:id,tipo,numero,cantidad_partidas,area_id']));
     }
 
     public function destroy(Servicio $servicio): JsonResponse

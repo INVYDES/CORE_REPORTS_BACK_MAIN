@@ -45,13 +45,14 @@ class Servicio extends Model
     protected $table = 'servicios';
 
     protected $fillable = [
-        'dependencia_id', 'area_id', 'equipo_id', 'folio', 'asunto', 'descripcion',
+        'dependencia_id', 'area_id', 'equipo_id', 'contrato_id', 'partida_numero', 'folio', 'asunto', 'descripcion',
         'solicitante', 'cargo', 'categoria', 'usuario_asignado_id', 'categoria_especialidad', 'fecha_asignacion', 'fecha_vencimiento', 'estatus', 'prioridad',
     ];
 
     protected $casts = [
         'fecha_asignacion' => 'date',
         'fecha_vencimiento' => 'date',
+        'partida_numero' => 'integer',
     ];
 
     /** @return BelongsTo<Usuario, $this> */
@@ -70,6 +71,12 @@ class Servicio extends Model
     public function equipo(): BelongsTo
     {
         return $this->belongsTo(Equipo::class, 'equipo_id');
+    }
+
+    /** @return BelongsTo<Contrato, $this> */
+    public function contrato(): BelongsTo
+    {
+        return $this->belongsTo(Contrato::class, 'contrato_id');
     }
 
     /** @return HasMany<ServicioHistorial, $this> */

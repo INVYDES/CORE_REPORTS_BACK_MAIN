@@ -145,12 +145,15 @@ Route::prefix('v1')->group(function () {
 
         // Las subáreas operativas de una empresa son el recurso `areas`
         Route::apiResource('areas', AreaController::class);
+        Route::apiResource('contratos', ContratoController::class);
         Route::apiResource('equipos', EquipoController::class);
         Route::apiResource('usuarios', UsuarioController::class);
         Route::get('tecnicos', [TicketController::class, 'tecnicos']);
         Route::apiResource('tickets', TicketController::class);
         Route::patch('tickets/{ticket}/asignar', [TicketController::class, 'asignar']);
+        Route::patch('tickets/{ticket}/contrato', [TicketController::class, 'asignarContrato']);
         Route::apiResource('servicios', ServicioController::class);
+        Route::patch('servicios/{servicio}/contrato', [ServicioController::class, 'asignarContrato']);
         Route::get('reportes/export', [ReporteController::class, 'export']);
         Route::apiResource('reportes', ReporteController::class);
         Route::patch('reportes/{reporte}/conformidad', [ReporteController::class, 'conformidad']);
