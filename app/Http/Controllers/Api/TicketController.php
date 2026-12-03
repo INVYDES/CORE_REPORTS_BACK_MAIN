@@ -268,7 +268,7 @@ class TicketController extends Controller
         $this->sincronizarTicketsConReportesFinalizados((int) $ticket->dependencia_id);
         $ticket->refresh();
 
-        return response()->json($ticket->load(['asignado', 'area', 'equipo', 'historial', 'reportes']));
+        return response()->json($ticket->load(['asignado', 'area', 'equipo', 'historial', 'reportes' => fn ($q) => $q->with('creador:id,nombre,apellidos')->orderBy('fecha_inicio')->orderBy('id')]));
     }
 
     private function ticketEstaCerrado(Ticket $ticket): bool

@@ -221,7 +221,7 @@ class ServicioController extends Controller
         $this->sincronizarServiciosConReportesFinalizados((int) $servicio->dependencia_id);
         $servicio->refresh();
 
-        return response()->json($servicio->load(['asignado', 'area', 'equipo', 'historial', 'reportes']));
+        return response()->json($servicio->load(['asignado', 'area', 'equipo', 'historial', 'reportes' => fn ($q) => $q->with('creador:id,nombre,apellidos')->orderBy('fecha_inicio')->orderBy('id')]));
     }
 
     private function servicioEstaCerrado(Servicio $servicio): bool

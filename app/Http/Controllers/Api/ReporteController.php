@@ -485,6 +485,18 @@ class ReporteController extends Controller
         $data['responsable_id'] = $this->resolveFk($request, 'responsable_id', Usuario::class);
         $data['reporte_origen_id'] = $this->resolveFk($request, 'reporte_origen_id', Reporte::class);
 
+        // Reportes libres de seguimiento: siempre se enlazan a la raíz de la cadena.
+        if ($data['reporte_origen_id'] !== null) {
+            $origenRep = Reporte::find($data['reporte_origen_id']);
+            if ($origenRep) {
+                $data['reporte_origen_id'] = (int) ($origenRep->reporte_origen_id ?: $origenRep->id);
+                $trz = $this->trazabilidad($origenRep);
+                if ($trz['cerrada'] && ($data['tipo'] ?? '') === 'libre') {
+                    return response()->json(['message' => 'La incidencia ya fue cerrada; no se pueden agregar más reportes de seguimiento.'], 422);
+                }
+            }
+        }
+
         $ejecutores = $this->resolveUserIds($request, 'ejecutores');
         if (empty($ejecutores) && $user) {
             $ejecutores = [(int) $user->id];
@@ -504,6 +516,13 @@ class ReporteController extends Controller
             if ($data['servicio_id'] === null) {
                 return response()->json(['message' => 'Un reporte de tipo servicio requiere servicio_id'], 422);
             }
+        }
+
+        if ($data['tipo'] === 'ticket' && Ticket::whereKey($data['ticket_id'])->whereIn('estatus', ['resuelto', 'cerrado'])->exists()) {
+            return response()->json(['message' => 'El ticket ya está cerrado; no se pueden agregar más reportes.'], 422);
+        }
+        if ($data['tipo'] === 'servicio' && Servicio::whereKey($data['servicio_id'])->whereIn('estatus', ['realizado', 'finalizado', 'completado', 'cerrado'])->exists()) {
+            return response()->json(['message' => 'El servicio ya fue realizado; no se pueden agregar más reportes.'], 422);
         }
 
         $depId = (int) $user->dependencia_id;
@@ -730,6 +749,56 @@ class ReporteController extends Controller
     }
 }
 
+    /**
+     * Cadena de reportes relacionados (mismo ticket, mismo servicio o misma cadena libre),
+     * en orden cronológico, y si la incidencia ya fue cerrada.
+     *
+     * @return array{reportes: array<int, array<string, mixed>>, cerrada: bool, secuencia: int}
+     */
+    private function trazabilidad(Reporte $reporte): array
+    {
+        $q = Reporte::query();
+        if ($reporte->ticket_id) {
+            $q->where('ticket_id', $reporte->ticket_id);
+        } elseif ($reporte->servicio_id) {
+            $q->where('servicio_id', $reporte->servicio_id);
+        } else {
+            $raiz = $reporte->reporte_origen_id ?: $reporte->id;
+            $q->where(fn ($qq) => $qq->where('id', $raiz)->orWhere('reporte_origen_id', $raiz));
+        }
+
+        $cadena = $q->with('creador:id,nombre,apellidos')
+            ->orderBy('fecha_inicio')->orderBy('id')->get();
+
+        $secuencia = 0;
+        $lista = [];
+        foreach ($cadena as $i => $r) {
+            if ($r->id === $reporte->id) {
+                $secuencia = $i + 1;
+            }
+            $lista[] = [
+                'secuencia' => $i + 1,
+                'id' => $r->id,
+                'folio' => $r->folio,
+                'estatus' => $r->estatus,
+                'categoria' => $r->categoria,
+                'fecha_inicio' => $r->fecha_inicio,
+                'fecha_fin' => $r->fecha_fin,
+                'creador' => $r->creador ? trim($r->creador->nombre.' '.($r->creador->apellidos ?? '')) : null,
+            ];
+        }
+
+        $cerrada = $cadena->contains(fn ($r) => $r->estatus === 'finalizado');
+        if ($reporte->ticket_id && $reporte->ticket) {
+            $cerrada = $cerrada || in_array(strtolower((string) $reporte->ticket->estatus), ['resuelto', 'cerrado'], true);
+        }
+        if ($reporte->servicio_id && $reporte->servicio) {
+            $cerrada = $cerrada || in_array(strtolower((string) $reporte->servicio->estatus), ['realizado', 'finalizado', 'completado', 'cerrado'], true);
+        }
+
+        return ['reportes' => $lista, 'cerrada' => $cerrada, 'secuencia' => $secuencia];
+    }
+
     public function show(Request $request, Reporte $reporte): JsonResponse
     {
         try {
@@ -741,7 +810,13 @@ class ReporteController extends Controller
             }
             $reporte->loadMissing($relations);
 
-            return response()->json($reporte);
+            $payload = $reporte->toArray();
+            $trazabilidad = $this->trazabilidad($reporte);
+            $payload['reportes_relacionados'] = $trazabilidad['reportes'];
+            $payload['incidencia_cerrada'] = $trazabilidad['cerrada'];
+            $payload['secuencia'] = $trazabilidad['secuencia'];
+
+            return response()->json($payload);
         } catch (\Throwable $e) {
             Log::error('Error en ReporteController::show: ' . $e->getMessage(), [
                 'exception' => $e,
@@ -756,99 +831,10 @@ class ReporteController extends Controller
 
     public function update(Request $request, Reporte $reporte): JsonResponse
     {
-        $this->authorize('update', $reporte);
-
-        $data = $request->validate([
-            'desarrollo' => 'sometimes|nullable|string',
-            'estatus' => 'sometimes|in:abierto,parcial,finalizado,descartado',
-            'categoria' => 'sometimes|in:preventivo,correctivo,diagnostico,instalacion,mejora',
-            'area_id' => 'sometimes|nullable|integer',
-            'es_retrabajo' => 'sometimes|boolean',
-            'fecha_inicio' => 'sometimes|date',
-            'fecha_fin' => 'sometimes|nullable|date',
-            'hora_salida' => 'sometimes|nullable|date',
-            'hora_llegada' => 'sometimes|nullable|date',
-            'hora_inicio_diagnostico' => 'sometimes|nullable|date',
-            'hora_inicio_trabajo' => 'sometimes|nullable|date',
-            'hora_fin_trabajo' => 'sometimes|nullable|date',
-            'hora_regreso' => 'sometimes|nullable|date',
-            'costo_mano_obra' => 'sometimes|numeric|min:0',
-            'costo_materiales' => 'sometimes|numeric|min:0',
-            'ejecutores' => 'sometimes|array',
-            'ejecutores.*' => 'integer',
-            'keep_evidencias' => 'sometimes|array',
-            'keep_evidencias.*' => 'integer',
-            'evidencias' => 'sometimes|array|max:20',
-            'evidencias.*' => 'file|mimes:jpg,jpeg,png,gif,webp,pdf,csv,xls,xlsx|max:10240',
-        ]);
-
-        if (array_key_exists('fecha_fin', $data) && $data['fecha_fin'] === null) {
-            unset($data['fecha_fin']);
-        }
-        if (array_key_exists('area_id', $data)) {
-            $data['area_id'] = $this->resolveFk($request, 'area_id', Area::class);
-        }
-
-        unset($data['ejecutores'], $data['keep_evidencias'], $data['evidencias']);
-
-        $user = $this->authUser($request);
-        $hasRutaColumn = Schema::hasColumn('reporte_evidencias', 'ruta');
-
-        DB::transaction(function () use ($request, $reporte, $data, $user, $hasRutaColumn) {
-            $reporte->forceFill($data)->save();
-            $this->sincronizarOrigen($reporte);
-
-            if ($request->boolean('sync_ejecutores') || $request->has('ejecutores')) {
-                $ejecutores = $this->resolveUserIds($request, 'ejecutores');
-                if (empty($ejecutores) && $user) {
-                    $ejecutores = [(int) $user->id];
-                }
-                $reporte->ejecutores()->delete();
-                foreach ($ejecutores as $uid) {
-                    $reporte->ejecutores()->create([
-                        'dependencia_id' => $reporte->dependencia_id,
-                        'usuario_id' => $uid,
-                    ]);
-                }
-            }
-
-            if ($request->boolean('sync_evidencias')) {
-                $keepIds = array_map('intval', (array) $request->input('keep_evidencias', []));
-                if (empty($keepIds)) {
-                    $reporte->evidencias()->delete();
-                } else {
-                    $reporte->evidencias()->whereNotIn('id', $keepIds)->delete();
-                }
-            }
-
-            if ($request->hasFile('evidencias')) {
-                $carpetaEvidencias = 'evidencias/'.$reporte->dependencia_id;
-                foreach ($request->file('evidencias') as $file) {
-                    $mime = $file->getMimeType() ?: 'application/octet-stream';
-                    $isImage = str_starts_with($mime, 'image/');
-                    $carpeta = $carpetaEvidencias.'/'.($isImage ? 'imagenes' : 'documentos');
-                    $path = $file->store($carpeta, 'public');
-                    $url = Storage::disk('public')->url($path);
-
-                    $evPayload = [
-                        'dependencia_id' => $reporte->dependencia_id,
-                        'url' => $url,
-                        'tipo_archivo' => $mime,
-                        'peso_kb' => (int) ceil($file->getSize() / 1024),
-                        'subido_por' => $user->id,
-                    ];
-                    if ($hasRutaColumn) {
-                        $evPayload['ruta'] = $path;
-                        $evPayload['disco'] = 'public';
-                    }
-                    $reporte->evidencias()->create($evPayload);
-                }
-            }
-        });
-
-        return response()->json(
-            $reporte->load(['creador', 'responsable', 'ticket', 'servicio', 'area', 'equipo', 'ejecutores.usuario', 'materiales.material', 'evidencias', 'origen'])
-        );
+        // Los reportes emitidos son inmutables: el seguimiento se hace con nuevos reportes.
+        return response()->json([
+            'message' => 'Los reportes emitidos no se pueden editar. Si el trabajo fue parcial, genera un nuevo reporte de seguimiento hasta cerrar la incidencia.',
+        ], 403);
     }
 
     public function destroy(Request $request, Reporte $reporte, InventarioService $inv): JsonResponse
