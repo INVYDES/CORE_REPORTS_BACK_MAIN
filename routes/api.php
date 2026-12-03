@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\AreaController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ConfigPanelController;
 use App\Http\Controllers\Api\ConfiguracionPagosController;
+use App\Http\Controllers\Api\ContratoController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\DependenciaController;
 use App\Http\Controllers\Api\EmpresaController;
