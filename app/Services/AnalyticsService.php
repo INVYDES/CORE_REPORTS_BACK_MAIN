@@ -11,9 +11,10 @@ class AnalyticsService
     public function cumplimientoSla(int $dependenciaId, ?string $from = null, ?string $to = null): Collection
     {
         return DB::table('vw_ticket_sla')->where('dependencia_id', $dependenciaId)
+            ->whereNotNull('a_tiempo')
             ->when($from, fn ($q) => $q->where('fecha_solicitud', '>=', $from))
             ->when($to, fn ($q) => $q->where('fecha_solicitud', '<=', $to))
-            ->select('prioridad', DB::raw('AVG(a_tiempo) as cumplimiento'), DB::raw('COUNT(*) as total'))
+            ->select('prioridad', DB::raw('AVG(a_tiempo) as cumplimiento'), DB::raw('SUM(a_tiempo) as cumplidos'), DB::raw('COUNT(*) as total'))
             ->groupBy('prioridad')->get();
     }
 
@@ -27,7 +28,10 @@ class AnalyticsService
 
     public function horasHombre(int $dependenciaId, ?string $from = null, ?string $to = null): ?object
     {
-        return DB::table('vw_horas_hombre')->where('dependencia_id', $dependenciaId)->select(DB::raw('SUM(minutos)/60 as horas'))->first();
+        return DB::table('vw_horas_por_tecnico')->where('dependencia_id', $dependenciaId)
+            ->when($from, fn ($q) => $q->where('fecha_inicio', '>=', $from))
+            ->when($to, fn ($q) => $q->where('fecha_inicio', '<=', $to))
+            ->select(DB::raw('SUM(minutos)/60 as horas'))->first();
     }
 
     /** @return Collection<int, \stdClass> */

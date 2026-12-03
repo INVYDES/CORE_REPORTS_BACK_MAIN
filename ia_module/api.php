@@ -541,6 +541,19 @@ function ia_metricas_admin(PDO $pdo, int $depId, array $depCfg, string $desde, s
     ]);
     $rows = $stmtAct->fetchAll() ?: [];
 
+    // Mapa de cierres originales que tuvieron una reincidencia posterior (incluso en el mes siguiente)
+    $reincOrigMap = [];
+    $ventanaDias = max(1, (int) ($depCfg['dias_ventana_reincidencia'] ?? 25));
+    $stReinc = $pdo->prepare(
+        "SELECT tipo_origen, ticket_reincidencia_id
+         FROM ia_tickets_analisis
+         WHERE dependencia_id = :dep AND ticket_reincidencia_id IS NOT NULL"
+    );
+    $stReinc->execute([':dep' => $depId]);
+    foreach ($stReinc->fetchAll() ?: [] as $rr) {
+        $reincOrigMap[(string) $rr['tipo_origen'] . '-' . (int) $rr['ticket_reincidencia_id']] = true;
+    }
+
     $topEquipos = [];
     $topAreas = [];
     $topCategorias = [];
@@ -613,7 +626,8 @@ function ia_metricas_admin(PDO $pdo, int $depId, array $depCfg, string $desde, s
             }
 
             $kpiPorTech[$uid]['cerrados']++;
-            $esReinc = ! empty($r['ticket_reincidencia_id']);
+            $origKey = (string) $r['tipo_origen'] . '-' . (int) $r['ref_id'];
+            $esReinc = ! empty($reincOrigMap[$origKey]);
             if (! $esReinc) {
                 $kpiPorTech[$uid]['sin_reincidencia']++;
             }
@@ -629,7 +643,7 @@ function ia_metricas_admin(PDO $pdo, int $depId, array $depCfg, string $desde, s
             }
 
             $min = $r['tiempo_resolucion_min'] !== null ? (int) $r['tiempo_resolucion_min'] : null;
-            if ($min !== null && $min > 0) {
+            if ($min !== null && $min >= 0) {
                 $kpiPorTech[$uid]['tiempos_min'][] = $min;
             }
 
@@ -637,7 +651,7 @@ function ia_metricas_admin(PDO $pdo, int $depId, array $depCfg, string $desde, s
                 $kpiPorTech[$uid]['por_especialidad'][$cat] = ['volumen' => 0, 'tiempos' => []];
             }
             $kpiPorTech[$uid]['por_especialidad'][$cat]['volumen']++;
-            if ($min !== null && $min > 0) {
+            if ($min !== null && $min >= 0) {
                 $kpiPorTech[$uid]['por_especialidad'][$cat]['tiempos'][] = $min;
             }
         }
@@ -710,11 +724,11 @@ function ia_metricas_admin(PDO $pdo, int $depId, array $depCfg, string $desde, s
     // 3. Formatear tabla de KPIs por técnico
     $kpisTecnicos = [];
     foreach ($kpiPorTech as $k) {
-        $cerr = max(1, (int) $k['cerrados']);
-        $ftfr = round(($k['sin_reincidencia'] / $cerr) * 100, 1);
+        $cerr = (int) $k['cerrados'];
+        $ftfr = $cerr > 0 ? round(($k['sin_reincidencia'] / $cerr) * 100, 1) : null;
         // Tasa de cierre definitivo excluyendo parches justificados del denominador
-        $denomDef = max(1, $k['cerrados'] - $k['parches_justificados']);
-        $tasaDefinitivo = round(($k['definitivos'] / $denomDef) * 100, 1);
+        $denomDef = $cerr - $k['parches_justificados'];
+        $tasaDefinitivo = $denomDef > 0 ? round(($k['definitivos'] / $denomDef) * 100, 1) : null;
         $mttrGlobal = count($k['tiempos_min']) > 0
             ? (int) round(array_sum($k['tiempos_min']) / count($k['tiempos_min']))
             : null;
@@ -739,7 +753,7 @@ function ia_metricas_admin(PDO $pdo, int $depId, array $depCfg, string $desde, s
             'volumen_cerrado' => (int) $k['cerrados'],
             'mttr_min' => $mttrGlobal,
             'ftfr_pct' => $ftfr,
-            'tasa_cierre_definitivo_pct' => min(100.0, $tasaDefinitivo),
+            'tasa_cierre_definitivo_pct' => $tasaDefinitivo,
             'parches_justificados' => (int) $k['parches_justificados'],
             'parches_injustificados' => (int) $k['parches_injustificados'],
             'especialidades' => $mttrEspecialidades,
