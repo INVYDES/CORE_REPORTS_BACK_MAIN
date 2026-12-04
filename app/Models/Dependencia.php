@@ -60,6 +60,7 @@ class Dependencia extends Model
         'Pintor',
         'Tablarroquero',
         'Jardinero',
+        'Ingeniería y Diseño',
     ];
 
     protected $table = 'dependencias';
