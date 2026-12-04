@@ -13,7 +13,9 @@ class HistoryController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $depId = $this->usuario($request)->dependencia_id;
+        $user = $this->usuario($request);
+        $depId = $user->dependencia_id;
+        $esOperativo = in_array((int) $user->rol, [\App\Models\Usuario::ROLE_TECNICO, \App\Models\Usuario::ROLE_AUXILIAR], true);
         $from = $request->query('from');
         $to = $request->query('to');
         $tipo = $request->query('tipo'); // ticket|servicio|reporte
@@ -25,6 +27,9 @@ class HistoryController extends Controller
 
         if (! $tipo || $tipo === 'ticket') {
             $q = Ticket::withoutGlobalScope(\App\Scopes\DependenciaScope::class)->where('dependencia_id', $depId);
+            if ($esOperativo) {
+                $q->where('usuario_asignado_id', $user->id);
+            }
             if ($from) {
                 $q->whereDate('fecha_solicitud', '>=', $from);
             }
@@ -37,6 +42,9 @@ class HistoryController extends Controller
         }
         if (! $tipo || $tipo === 'servicio') {
             $q = Servicio::withoutGlobalScope(\App\Scopes\DependenciaScope::class)->where('dependencia_id', $depId);
+            if ($esOperativo) {
+                $q->where('usuario_asignado_id', $user->id);
+            }
             if ($from) {
                 $q->whereDate('fecha_asignacion', '>=', $from);
             }
@@ -49,6 +57,9 @@ class HistoryController extends Controller
         }
         if (! $tipo || $tipo === 'reporte') {
             $q = Reporte::withoutGlobalScope(\App\Scopes\DependenciaScope::class)->where('dependencia_id', $depId);
+            if ($esOperativo) {
+                $q->where('creado_por', $user->id);
+            }
             if ($from) {
                 $q->whereDate('fecha_inicio', '>=', $from);
             }
