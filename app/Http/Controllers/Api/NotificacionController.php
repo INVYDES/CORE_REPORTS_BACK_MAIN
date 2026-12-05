@@ -44,12 +44,28 @@ class NotificacionController extends Controller
         if ($request->filled('usuario_id') && ! $esOperativo) {
             $q->where('usuario_id', (int) $request->get('usuario_id'));
         } elseif ($esOperativo) {
-            // Técnicos y auxiliares solo ven notificaciones dirigidas a ellos (por usuario_id o por email) o broadcast
+            // Técnicos y auxiliares solo ven notificaciones suyas y de tickets/servicios/reportes que les corresponden.
             $q->where(function ($sub) use ($user) {
                 $sub->where('usuario_id', $user->id)
-                    ->orWhere('destinatario', $user->email)
+                    ->orWhere(function ($b) use ($user) {
+                        $b->whereNull('usuario_id')->where('destinatario', $user->email);
+                    })
                     ->orWhere(function ($b) {
-                        $b->whereNull('usuario_id')->whereNull('destinatario');
+                        $b->whereNull('usuario_id')->whereNull('destinatario')->whereNull('referencia_tipo');
+                    });
+            })->where(function ($ent) use ($user) {
+                $ent->whereNull('referencia_tipo')
+                    ->orWhere(function ($t) use ($user) {
+                        $t->where('referencia_tipo', 'ticket')
+                            ->whereIn('referencia_id', Ticket::query()->select('id')->where('usuario_asignado_id', $user->id));
+                    })
+                    ->orWhere(function ($s) use ($user) {
+                        $s->where('referencia_tipo', 'servicio')
+                            ->whereIn('referencia_id', Servicio::query()->select('id')->where('usuario_asignado_id', $user->id));
+                    })
+                    ->orWhere(function ($r) use ($user) {
+                        $r->where('referencia_tipo', 'reporte')
+                            ->whereIn('referencia_id', Reporte::query()->select('id')->where('creado_por', $user->id));
                     });
             });
         }
