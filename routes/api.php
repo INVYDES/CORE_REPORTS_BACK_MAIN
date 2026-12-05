@@ -19,6 +19,7 @@ use App\Http\Controllers\Api\NotificacionController;
 use App\Http\Controllers\Api\PagosBricksController;
 use App\Http\Controllers\Api\PlataformaController;
 use App\Http\Controllers\Api\PublicTicketController;
+use App\Http\Controllers\Api\RecursoPlataformaController;
 use App\Http\Controllers\Api\ReporteController;
 use App\Http\Controllers\Api\ServicioController;
 use App\Http\Controllers\Api\TicketController;
@@ -68,6 +69,7 @@ Route::prefix('v1')->group(function () {
     Route::middleware('throttle:portal-publico')->group(function () {
         Route::get('/public/empresa/{slug}', [PublicTicketController::class, 'empresa']);
         Route::post('/public/empresa/{slug}/tickets', [PublicTicketController::class, 'store']);
+        Route::get('/public/recursos', [RecursoPlataformaController::class, 'publicIndex']);
     });
 
     // Documentos de evidencias: acceso mediante URL firmada temporal.
@@ -129,6 +131,10 @@ Route::prefix('v1')->group(function () {
         Route::get('pagos', [PlataformaController::class, 'pagos']);
         Route::get('licencias', [PlataformaController::class, 'catalogo']);
         Route::put('licencias/{licencia}', [PlataformaController::class, 'updateCatalogo']);
+        Route::get('recursos', [RecursoPlataformaController::class, 'index']);
+        Route::post('recursos', [RecursoPlataformaController::class, 'store']);
+        Route::put('recursos/{recurso}', [RecursoPlataformaController::class, 'update']);
+        Route::delete('recursos/{recurso}', [RecursoPlataformaController::class, 'destroy']);
         Route::get('configuracion-pagos', [ConfiguracionPagosController::class, 'show']);
         Route::put('configuracion-pagos', [ConfiguracionPagosController::class, 'update']);
         Route::post('configuracion-pagos/probar', [ConfiguracionPagosController::class, 'probar']);
