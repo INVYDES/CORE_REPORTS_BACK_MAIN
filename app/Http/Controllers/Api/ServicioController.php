@@ -206,6 +206,10 @@ class ServicioController extends Controller
             return $srv;
         });
 
+        if ($servicio->usuario_asignado_id) {
+            $this->notificarAsignacion($servicio, (int) $servicio->usuario_asignado_id);
+        }
+
         try {
             $bridge = base_path('ia_module/EventQueueBridge.php');
             if (is_file($bridge)) {
@@ -311,8 +315,13 @@ class ServicioController extends Controller
             }
         }
 
+        $asignadoPrevio = (int) ($servicio->usuario_asignado_id ?? 0);
         $estatusPrevio = strtolower((string) $servicio->estatus);
         $servicio->forceFill($data)->save();
+
+        if ($servicio->usuario_asignado_id && (int) $servicio->usuario_asignado_id !== $asignadoPrevio) {
+            $this->notificarAsignacion($servicio, (int) $servicio->usuario_asignado_id);
+        }
 
         try {
             $estatusNuevo = strtolower((string) $servicio->estatus);
@@ -389,5 +398,26 @@ class ServicioController extends Controller
         $catStr = trim((string) ($cat ?? ''));
 
         return $catStr !== '' ? $catStr : null;
+    }
+
+    private function notificarAsignacion(Servicio $servicio, int $usuarioId): void
+    {
+        try {
+            $asignado = Usuario::whereKey($usuarioId)->first();
+            \App\Models\Notificacion::create([
+                'dependencia_id' => $servicio->dependencia_id,
+                'tipo' => 'servicio_asignado',
+                'referencia_tipo' => 'servicio',
+                'referencia_id' => $servicio->id,
+                'destinatario' => $asignado->email ?? '',
+                'usuario_id' => $usuarioId,
+                'titulo' => "Servicio {$servicio->folio} asignado",
+                'asunto' => "Servicio {$servicio->folio} asignado",
+                'cuerpo' => "Se te asignó el servicio {$servicio->folio}: {$servicio->asunto}",
+                'estatus' => 'pendiente',
+            ]);
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 }
