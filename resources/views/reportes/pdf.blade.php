@@ -30,10 +30,10 @@
         .totals .value { text-align: right; font-weight: bold; }
         .evidence-grid { width: 100%; border-collapse: collapse; }
         .evidence-grid td { width: 50%; padding: 5px; vertical-align: top; page-break-inside: avoid; }
-        .evidence-grid img { width: 100%; max-height: 190px; border: 1px solid #e2e8f0; }
+        .evidence-grid img { max-width: 100%; max-height: 190px; width: auto; height: auto; display: block; margin: 0 auto; }
         .evidence-caption { font-size: 8px; color: #334155; margin-top: 3px; }
         .c-badge { color: #dc2626; font-weight: bold; }
-        .loc-pdf-wrap { border: 1px solid #e2e8f0; padding: 6px; text-align: center; margin-bottom: 10px; page-break-inside: avoid; }
+        .loc-pdf-wrap { padding: 4px 0; text-align: center; margin-bottom: 10px; page-break-inside: avoid; }
         .loc-pdf-wrap img { max-width: 100%; max-height: 220px; width: auto; height: auto; }
         .doc-list { margin: 0; padding-left: 16px; }
         .doc-list li { margin-bottom: 3px; }

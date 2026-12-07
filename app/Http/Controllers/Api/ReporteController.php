@@ -1034,11 +1034,66 @@ class ReporteController extends Controller
             $matsHtml = "<div style=\"font-weight:bold;font-size:10pt;margin-top:12px;margin-bottom:6px;\">MATERIALES UTILIZADOS</div><table style=\"width:100%;border-collapse:collapse;margin-bottom:14px;font-size:9pt;\"><thead><tr style=\"background:#f1f5f9;\"><th style=\"border:1px solid #000;padding:4px;width:40px;\">Item</th><th style=\"border:1px solid #000;padding:4px;text-align:left;\">Descripción</th><th style=\"border:1px solid #000;padding:4px;width:70px;\">Cantidad</th><th style=\"border:1px solid #000;padding:4px;width:70px;\">Unidad</th></tr></thead><tbody>{$matsRows}</tbody></table>";
         }
 
-        // Evidencias (2 por fila)
+        // Localización (opcional: plano / Maps con marcadores C1, C2...) y Evidencias (2 por fila)
+        $locMeta = (! empty($meta['localizacion']['habilitada']) && isset($meta['localizacion']['planoIndex']))
+            ? $meta['localizacion']
+            : null;
+        $planoIdx = $locMeta ? (int) $locMeta['planoIndex'] : null;
+        $evComentariosMeta = is_array($meta['evidenciaComentarios'] ?? null) ? $meta['evidenciaComentarios'] : [];
+        $allEvs = $reporte->evidencias->values();
+
+        $locHtml = '';
+        if ($planoIdx !== null && isset($allEvs[$planoIdx])) {
+            $planoItem = $allEvs[$planoIdx];
+            $rawPlano = null;
+            try {
+                $rawPlano = $planoItem->pdfImage();
+            } catch (\Throwable) {
+                $rawPlano = $this->resolveInlineImage($planoItem->ruta ?: $planoItem->url, $planoItem->disco);
+            }
+            if ($rawPlano && extension_loaded('gd') && preg_match('/^data:image\/[^;]+;base64,(.+)$/', $rawPlano, $pm)) {
+                $bin = base64_decode($pm[1]);
+                $im = $bin !== false ? @imagecreatefromstring($bin) : false;
+                if ($im !== false) {
+                    $iw = imagesx($im);
+                    $ih = imagesy($im);
+                    $rad = max(14, (int) round(min($iw, $ih) * 0.032));
+                    $white = imagecolorallocate($im, 255, 255, 255);
+                    $red = imagecolorallocate($im, 220, 38, 38);
+                    foreach (($locMeta['marcadores'] ?? []) as $mk) {
+                        $cx = (int) round(((float) ($mk['x'] ?? 0.5)) * $iw);
+                        $cy = (int) round(((float) ($mk['y'] ?? 0.5)) * $ih);
+                        $lbl = (string) ($mk['label'] ?? ('C'.(((int) ($mk['evidenciaIndex'] ?? 0)) + 1)));
+                        imagefilledellipse($im, $cx, $cy, $rad * 2 + 4, $rad * 2 + 4, $white);
+                        imagefilledellipse($im, $cx, $cy, $rad * 2, $rad * 2, $red);
+                        $fontId = 4;
+                        $tw = imagefontwidth($fontId) * strlen($lbl);
+                        $th = imagefontheight($fontId);
+                        imagestring($im, $fontId, (int) ($cx - $tw / 2), (int) ($cy - $th / 2), $lbl, $white);
+                    }
+                    ob_start();
+                    imagepng($im);
+                    $pngData = ob_get_clean();
+                    imagedestroy($im);
+                    if ($pngData) {
+                        $rawPlano = 'data:image/png;base64,'.base64_encode($pngData);
+                    }
+                }
+            }
+            if ($rawPlano) {
+                $locHtml = "<div class=\"section-heading\" style=\"margin-top:14px;\">LOCALIZACIÓN</div><div style=\"text-align:center;margin:4px 0 12px 0;page-break-inside:avoid;\"><img src=\"{$rawPlano}\" style=\"max-height:220px;max-width:100%;\" /></div>";
+            }
+        }
+
+        $evidsParaTabla = $allEvs
+            ->filter(fn ($ev, $idx) => $planoIdx === null || $idx !== $planoIdx)
+            ->values();
+
         $evidsHtml = '';
-        if ($reporte->evidencias->isNotEmpty()) {
+        if ($evidsParaTabla->isNotEmpty()) {
             $evidsRows = '';
-            foreach ($reporte->evidencias->chunk(2) as $pair) {
+            $evPos = 0;
+            foreach ($evidsParaTabla->chunk(2) as $pair) {
                 $evidsRows .= '<tr style="page-break-inside:avoid;">';
                 foreach ($pair as $item) {
                     $imgData = null;
@@ -1047,13 +1102,18 @@ class ReporteController extends Controller
                     } catch (\Throwable) {
                         $imgData = $this->resolveInlineImage($item->ruta ?: $item->url, $item->disco);
                     }
-                    $coment = $e($item->comentario ?? '');
+                    $rawComent = trim((string) ($item->comentario ?? $item->descripcion ?? ($evComentariosMeta[$evPos] ?? '')));
+                    $coment = $e($rawComent);
+                    $cPrefix = $locMeta ? '<b style="color:#dc2626;">C'.($evPos + 1).'</b>'.($coment !== '' ? ' — ' : '') : '';
                     $evidsRows .= '<td style="width:50%;padding:4px 8px 12px 0;vertical-align:top;">';
                     if ($imgData) {
-                        $evidsRows .= "<div style=\"border:1px solid #94a3b8;padding:2px;text-align:center;\"><img src=\"{$imgData}\" style=\"max-height:190px;max-width:100%;\" /></div>";
+                        $evidsRows .= "<div style=\"text-align:center;\"><img src=\"{$imgData}\" style=\"max-height:190px;max-width:100%;\" /></div>";
                     }
-                    $evidsRows .= "<div style=\"font-size:8.5pt;margin-top:4px;\">{$coment}</div>";
+                    if ($cPrefix !== '' || $coment !== '') {
+                        $evidsRows .= "<div style=\"font-size:8.5pt;margin-top:4px;\">{$cPrefix}{$coment}</div>";
+                    }
                     $evidsRows .= '</td>';
+                    $evPos++;
                 }
                 if ($pair->count() === 1) {
                     $evidsRows .= '<td style="width:50%;"></td>';
@@ -1129,6 +1189,7 @@ class ReporteController extends Controller
             </div>
 
             {$matsHtml}
+            {$locHtml}
             {$evidsHtml}
 
             <div class=\"signatures-wrap\">
