@@ -1107,7 +1107,7 @@ class ReporteController extends Controller
                     $cPrefix = $locMeta ? '<b style="color:#dc2626;">C'.($evPos + 1).'</b>'.($coment !== '' ? ' — ' : '') : '';
                     $evidsRows .= '<td style="width:50%;padding:4px 8px 12px 0;vertical-align:top;">';
                     if ($imgData) {
-                        $evidsRows .= "<div style=\"text-align:center;\"><img src=\"{$imgData}\" style=\"max-height:190px;max-width:100%;\" /></div>";
+                        $evidsRows .= "<div style=\"height:175px;text-align:center;background:#f8fafc;padding:2px;\"><img src=\"{$imgData}\" style=\"max-height:170px;max-width:100%;width:auto;height:auto;\" /></div>";
                     }
                     if ($cPrefix !== '' || $coment !== '') {
                         $evidsRows .= "<div style=\"font-size:8.5pt;margin-top:4px;\">{$cPrefix}{$coment}</div>";
@@ -1120,7 +1120,7 @@ class ReporteController extends Controller
                 }
                 $evidsRows .= '</tr>';
             }
-            $evidsHtml = "<div style=\"font-weight:bold;font-size:10pt;margin-top:14px;margin-bottom:10px;\">EVIDENCIA FOTOGRÁFICA</div><table style=\"width:100%;border-collapse:collapse;\">{$evidsRows}</table>";
+            $evidsHtml = "<div class=\"section-heading\" style=\"margin-top:14px;margin-bottom:8px;\">EVIDENCIA FOTOGRÁFICA</div><table style=\"width:100%;border-collapse:collapse;\">{$evidsRows}</table>";
         }
 
         $logoHtml = $logoSrc
