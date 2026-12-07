@@ -29,9 +29,12 @@
         .totals .label { color: #475569; }
         .totals .value { text-align: right; font-weight: bold; }
         .evidence-grid { width: 100%; border-collapse: collapse; }
-        .evidence-grid td { width: 50%; padding: 5px; vertical-align: top; }
-        .evidence-grid img { width: 100%; max-height: 230px; border: 1px solid #e2e8f0; }
-        .evidence-caption { font-size: 8px; color: #64748b; margin-top: 2px; }
+        .evidence-grid td { width: 50%; padding: 5px; vertical-align: top; page-break-inside: avoid; }
+        .evidence-grid img { width: 100%; max-height: 190px; border: 1px solid #e2e8f0; }
+        .evidence-caption { font-size: 8px; color: #334155; margin-top: 3px; }
+        .c-badge { color: #dc2626; font-weight: bold; }
+        .loc-pdf-wrap { border: 1px solid #e2e8f0; padding: 6px; text-align: center; margin-bottom: 10px; page-break-inside: avoid; }
+        .loc-pdf-wrap img { max-width: 100%; max-height: 220px; width: auto; height: auto; }
         .doc-list { margin: 0; padding-left: 16px; }
         .doc-list li { margin-bottom: 3px; }
         .signatures { width: 100%; margin-top: 34px; border-collapse: collapse; }
@@ -131,24 +134,100 @@
         <tr><td class="label"><strong>Total</strong></td><td class="value">${{ number_format((float) $reporte->costo_mano_obra + (float) $reporte->costo_materiales, 2, '.', ',') }}</td></tr>
     </table>
 
-    <h2>Evidencia fotografica</h2>
     @php
+        $rawDesarrollo = (string) ($reporte->desarrollo ?? '');
+        $coreMeta = [];
+        if (preg_match('/<!--CORE_META:([\s\S]*?)-->\s*$/', $rawDesarrollo, $m)) {
+            $decoded = json_decode($m[1], true);
+            if (is_array($decoded)) {
+                $coreMeta = $decoded;
+            }
+        }
+        $locMeta = (!empty($coreMeta['localizacion']['habilitada']) && isset($coreMeta['localizacion']['planoIndex']))
+            ? $coreMeta['localizacion']
+            : null;
+        $planoIdx = $locMeta ? (int) $locMeta['planoIndex'] : null;
+        $evComentarios = is_array($coreMeta['evidenciaComentarios'] ?? null) ? $coreMeta['evidenciaComentarios'] : [];
+
+        $allEvs = $reporte->evidencias->values();
+        $planoDataUri = null;
+        if ($planoIdx !== null && isset($allEvs[$planoIdx])) {
+            $rawPlano = $allEvs[$planoIdx]->pdfImage();
+            if ($rawPlano && extension_loaded('gd') && preg_match('/^data:image\/[^;]+;base64,(.+)$/', $rawPlano, $pm)) {
+                $bin = base64_decode($pm[1]);
+                $im = $bin !== false ? @imagecreatefromstring($bin) : false;
+                if ($im !== false) {
+                    $iw = imagesx($im);
+                    $ih = imagesy($im);
+                    $r = max(14, (int) round(min($iw, $ih) * 0.032));
+                    $white = imagecolorallocate($im, 255, 255, 255);
+                    $red = imagecolorallocate($im, 220, 38, 38);
+                    foreach (($locMeta['marcadores'] ?? []) as $mk) {
+                        $cx = (int) round(((float) ($mk['x'] ?? 0.5)) * $iw);
+                        $cy = (int) round(((float) ($mk['y'] ?? 0.5)) * $ih);
+                        $lbl = (string) ($mk['label'] ?? ('C' . (((int) ($mk['evidenciaIndex'] ?? 0)) + 1)));
+                        imagefilledellipse($im, $cx, $cy, $r * 2 + 4, $r * 2 + 4, $white);
+                        imagefilledellipse($im, $cx, $cy, $r * 2, $r * 2, $red);
+                        $fontId = 4;
+                        $tw = imagefontwidth($fontId) * strlen($lbl);
+                        $th = imagefontheight($fontId);
+                        imagestring($im, $fontId, (int) ($cx - $tw / 2), (int) ($cy - $th / 2), $lbl, $white);
+                    }
+                    ob_start();
+                    imagepng($im);
+                    $pngData = ob_get_clean();
+                    imagedestroy($im);
+                    if ($pngData) {
+                        $planoDataUri = 'data:image/png;base64,' . base64_encode($pngData);
+                    }
+                }
+            } else {
+                $planoDataUri = $rawPlano;
+            }
+        }
+
         // Solo se incrustan imagenes leidas del disco propio (data-URI); las
         // referencias remotas se omiten para no descargar URLs desde el PDF.
-        $imagenes = $reporte->evidencias
-            ->map(fn ($e) => $e->pdfImage())
+        $imagenes = $allEvs
+            ->filter(fn ($e, $idx) => $planoIdx === null || $idx !== $planoIdx)
+            ->values()
+            ->map(function ($e, $idx) use ($evComentarios) {
+                $img = $e->pdfImage();
+                if (!$img) return null;
+                return [
+                    'src' => $img,
+                    'idx' => $idx,
+                    'comentario' => (string) ($e->comentario ?? $e->descripcion ?? ($evComentarios[$idx] ?? '')),
+                ];
+            })
             ->filter()
             ->values();
-        $documentos = $reporte->evidencias->reject(fn ($e) => $e->isImageEvidence())->values();
+        $documentos = $allEvs->reject(fn ($e) => $e->isImageEvidence())->values();
     @endphp
+
+    @if($planoDataUri)
+        <h2>Localización sobre plano / Maps</h2>
+        <div class="loc-pdf-wrap">
+            <img src="{{ $planoDataUri }}" alt="Plano de localización">
+        </div>
+    @endif
+
+    <h2>Evidencia fotografica</h2>
 
     @if($imagenes->isNotEmpty())
         <table class="evidence-grid">
             @foreach($imagenes->chunk(2) as $fila)
                 <tr>
-                    @foreach($fila as $imagen)
+                    @foreach($fila as $item)
                         <td>
-                            <img src="{{ $imagen }}" alt="Evidencia">
+                            <img src="{{ $item['src'] }}" alt="Evidencia">
+                            @if($locMeta || $item['comentario'] !== '')
+                                <div class="evidence-caption">
+                                    @if($locMeta)<span class="c-badge">C{{ $item['idx'] + 1 }}</span>@endif
+                                    @if($locMeta && $item['comentario'] !== '') — @endif
+                                    {{ $item['comentario'] }}
+                                </div>
+                            @endif
                         </td>
                     @endforeach
                     @if($fila->count() === 1)
