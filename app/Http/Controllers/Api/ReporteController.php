@@ -613,20 +613,36 @@ class ReporteController extends Controller
             }
 
             $carpetaEvidencias = 'evidencias/'.$reporte->dependencia_id;
+            $optimizer = app(\App\Services\ImageOptimizationService::class);
 
             if ($request->hasFile('evidencias')) {
                 foreach ($request->file('evidencias') as $file) {
                     $mime = $file->getMimeType() ?: 'application/octet-stream';
                     $isImage = str_starts_with($mime, 'image/');
                     $carpeta = $carpetaEvidencias.'/'.($isImage ? 'imagenes' : 'documentos');
-                    $path = $file->store($carpeta, 'public');
+                    $pesoKb = (int) ceil($file->getSize() / 1024);
+
+                    if ($isImage) {
+                        $opt = $optimizer->optimizeToJpeg((string) $file->get());
+                        if ($opt['optimized']) {
+                            $path = $carpeta.'/'.uniqid('ev_', true).'.jpg';
+                            Storage::disk('public')->put($path, $opt['bytes']);
+                            $mime = 'image/jpeg';
+                            $pesoKb = (int) ceil(strlen($opt['bytes']) / 1024);
+                        } else {
+                            $path = $file->store($carpeta, 'public');
+                        }
+                    } else {
+                        $path = $file->store($carpeta, 'public');
+                    }
+
                     $url = Storage::disk('public')->url($path);
 
                     $evPayload = [
                         'dependencia_id' => $reporte->dependencia_id,
                         'url' => $url,
                         'tipo_archivo' => $mime,
-                        'peso_kb' => (int) ceil($file->getSize() / 1024),
+                        'peso_kb' => $pesoKb,
                         'subido_por' => $user->id,
                     ];
                     if ($hasRutaColumn) {
@@ -654,6 +670,12 @@ class ReporteController extends Controller
                         $bytes = base64_decode($m[2], true);
                         if ($bytes === false) {
                             continue;
+                        }
+                        $opt = $optimizer->optimizeToJpeg($bytes);
+                        if ($opt['optimized']) {
+                            $bytes = $opt['bytes'];
+                            $ext = 'jpg';
+                            $mime = 'image/jpeg';
                         }
                         $filename = $carpetaEvidencias.'/imagenes/'.uniqid('ev_', true).'.'.$ext;
                         Storage::disk('public')->put($filename, $bytes);
@@ -1072,11 +1094,12 @@ class ReporteController extends Controller
                         imagestring($im, $fontId, (int) ($cx - $tw / 2), (int) ($cy - $th / 2), $lbl, $white);
                     }
                     ob_start();
-                    imagepng($im);
-                    $pngData = ob_get_clean();
+                    imageinterlace($im, false);
+                    imagejpeg($im, null, 85);
+                    $jpgData = ob_get_clean();
                     imagedestroy($im);
-                    if ($pngData) {
-                        $rawPlano = 'data:image/png;base64,'.base64_encode($pngData);
+                    if ($jpgData) {
+                        $rawPlano = 'data:image/jpeg;base64,'.base64_encode($jpgData);
                     }
                 }
             }
@@ -1128,10 +1151,10 @@ class ReporteController extends Controller
             : "<div style=\"font-size:16pt;font-weight:bold;color:#0f172a;\">".substr($empresaNombre, 0, 4)."</div>";
 
         $html = "<!DOCTYPE html><html lang=\"es\"><head><meta charset=\"UTF-8\"><style>
-            @page { size: letter portrait; margin: 36mm 10mm 10mm 10mm; }
+            @page { size: letter portrait; margin: 40mm 10mm 10mm 10mm; }
             * { box-sizing: border-box; }
             body { font-family: DejaVu Sans, sans-serif; font-size: 9pt; color: #0f172a; margin: 0; padding: 0; line-height: 1.4; }
-            .running-header { position: fixed; top: -26mm; left: 0; right: 0; height: 22mm; }
+            .running-header { position: fixed; top: -30mm; left: 0; right: 0; height: 24mm; }
             .header-box { width: 100%; border-collapse: collapse; border: 1.5pt solid #475569; table-layout: fixed; background: #ffffff; }
             .header-logo-td { width: 26%; height: 22mm; border-right: 1.5pt solid #475569; text-align: center; vertical-align: middle; padding: 3px 6px; background: #ffffff; }
             .header-company-td { width: 55%; height: 9mm; border-right: 1.5pt solid #475569; border-bottom: 1.5pt solid #475569; font-size: 9.5pt; font-weight: bold; text-align: center; vertical-align: middle; padding: 2px 6px; text-transform: uppercase; color: #0f172a; background: #ffffff; }

@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\EmpresaController;
 use App\Http\Controllers\Api\EncuestaController;
 use App\Http\Controllers\Api\EquipoController;
 use App\Http\Controllers\Api\EvidenciaController;
+use App\Http\Controllers\Api\IaController;
 use App\Http\Controllers\Api\HistoryController;
 use App\Http\Controllers\Api\LicenciaController;
 use App\Http\Controllers\Api\MaterialController;
@@ -156,6 +157,7 @@ Route::prefix('v1')->group(function () {
         Route::apiResource('equipos', EquipoController::class);
         Route::apiResource('usuarios', UsuarioController::class);
         Route::get('tecnicos', [TicketController::class, 'tecnicos']);
+        Route::match(['get', 'post'], 'ia', [IaController::class, 'handle']);
         Route::apiResource('tickets', TicketController::class);
         Route::patch('tickets/{ticket}/asignar', [TicketController::class, 'asignar']);
         Route::patch('tickets/{ticket}/contrato', [TicketController::class, 'asignarContrato']);

@@ -829,8 +829,9 @@ function ia_metricas_admin(PDO $pdo, int $depId, array $depCfg, string $desde, s
 }
 
 // ============================================================================
-// Router principal de /ia_module/api.php
+// Router principal de /ia_module/api.php (solo cuando se ejecuta directamente)
 // ============================================================================
+if (! defined('IA_MODULE_AS_LIBRARY')) {
 try {
     if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'OPTIONS') {
         http_response_code(204);
@@ -958,5 +959,6 @@ try {
     ia_json(['ok' => false, 'message' => 'Acción no reconocida.'], 400);
 } catch (Throwable $e) {
     ia_json(['ok' => false, 'ia_activa' => false, 'message' => 'Módulo IA temporalmente no disponible.'], 200);
+}
 }
 
