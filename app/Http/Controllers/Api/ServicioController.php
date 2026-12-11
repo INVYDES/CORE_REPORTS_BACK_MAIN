@@ -233,6 +233,91 @@ class ServicioController extends Controller
         return response()->json($servicio->load(['asignado', 'area', 'equipo', 'contrato:id,tipo,numero,cantidad_partidas,area_id']), 201);
     }
 
+    public function importar(Request $request): JsonResponse
+    {
+        $payload = $request->validate([
+            'servicios' => 'required|array|min:1|max:250',
+            'servicios.*.asunto' => 'required|string|max:200',
+            'servicios.*.descripcion' => 'nullable|string',
+            'servicios.*.categoria' => 'nullable|in:preventivo,correctivo,instalacion,mejora,diagnostico',
+            'servicios.*.fecha_asignacion' => 'nullable|date',
+            'servicios.*.fecha_vencimiento' => 'nullable|date',
+            'servicios.*.prioridad' => 'nullable|in:alta,media,baja',
+            'servicios.*.solicitante' => 'nullable|string|max:150',
+            'servicios.*.cargo' => 'nullable|string|max:150',
+            'servicios.*.usuario_asignado_id' => 'nullable|integer',
+            'servicios.*.area_id' => 'nullable|integer',
+            'servicios.*.equipo_id' => 'nullable|integer',
+            'servicios.*.contrato_id' => 'nullable|integer',
+            'servicios.*.partida_numero' => 'nullable|integer|min:1',
+        ]);
+
+        $user = $this->authUser($request);
+        $depId = (int) $user->dependencia_id;
+        $hasEspCol = Schema::hasColumn('servicios', 'categoria_especialidad');
+
+        $creados = DB::transaction(function () use ($payload, $depId, $hasEspCol): array {
+            $lista = [];
+            foreach ($payload['servicios'] as $item) {
+                $uid = ! empty($item['usuario_asignado_id'])
+                    ? Usuario::withoutGlobalScopes()->where('dependencia_id', $depId)->whereKey((int) $item['usuario_asignado_id'])->value('id')
+                    : null;
+                $areaId = ! empty($item['area_id'])
+                    ? Area::withoutGlobalScopes()->where('dependencia_id', $depId)->whereKey((int) $item['area_id'])->value('id')
+                    : null;
+                $equipoId = ! empty($item['equipo_id'])
+                    ? Equipo::withoutGlobalScopes()->where('dependencia_id', $depId)->whereKey((int) $item['equipo_id'])->value('id')
+                    : null;
+                $contratoId = ! empty($item['contrato_id'])
+                    ? Contrato::withoutGlobalScopes()->where('dependencia_id', $depId)->whereKey((int) $item['contrato_id'])->value('id')
+                    : null;
+
+                $partida = $contratoId && ! empty($item['partida_numero']) ? (int) $item['partida_numero'] : null;
+
+                $row = [
+                    'dependencia_id' => $depId,
+                    'folio' => $this->generarFolioSecuencial($depId),
+                    'asunto' => mb_substr(trim((string) $item['asunto']), 0, 200),
+                    'descripcion' => $item['descripcion'] ?? null,
+                    'categoria' => $item['categoria'] ?? 'preventivo',
+                    'fecha_asignacion' => $item['fecha_asignacion'] ?? null,
+                    'fecha_vencimiento' => $item['fecha_vencimiento'] ?? null,
+                    'prioridad' => $item['prioridad'] ?? 'media',
+                    'solicitante' => $item['solicitante'] ?? null,
+                    'cargo' => $item['cargo'] ?? null,
+                    'usuario_asignado_id' => $uid ? (int) $uid : null,
+                    'area_id' => $areaId ? (int) $areaId : null,
+                    'equipo_id' => $equipoId ? (int) $equipoId : null,
+                    'contrato_id' => $contratoId ? (int) $contratoId : null,
+                    'partida_numero' => $partida,
+                    'estatus' => 'programado',
+                ];
+                if ($hasEspCol && $row['usuario_asignado_id']) {
+                    $row['categoria_especialidad'] = $this->categoriaEspecialidadDeUsuario($row['usuario_asignado_id']);
+                }
+
+                $srv = new Servicio;
+                $srv->forceFill($row);
+                $srv->save();
+                $lista[] = $srv;
+            }
+
+            return $lista;
+        });
+
+        foreach ($creados as $srv) {
+            if ($srv->usuario_asignado_id) {
+                $this->notificarAsignacion($srv, (int) $srv->usuario_asignado_id);
+            }
+        }
+
+        return response()->json([
+            'message' => count($creados).' servicios programados importados correctamente.',
+            'count' => count($creados),
+            'data' => collect($creados)->map(fn (Servicio $s) => ['id' => $s->id, 'folio' => $s->folio]),
+        ], 201);
+    }
+
     public function show(Request $request, Servicio $servicio): JsonResponse
     {
         Contrato::ensureSchema();

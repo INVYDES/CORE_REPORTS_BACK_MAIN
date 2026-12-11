@@ -161,6 +161,7 @@ Route::prefix('v1')->group(function () {
         Route::apiResource('tickets', TicketController::class);
         Route::patch('tickets/{ticket}/asignar', [TicketController::class, 'asignar']);
         Route::patch('tickets/{ticket}/contrato', [TicketController::class, 'asignarContrato']);
+        Route::post('servicios/importar', [ServicioController::class, 'importar']);
         Route::apiResource('servicios', ServicioController::class);
         Route::patch('servicios/{servicio}/contrato', [ServicioController::class, 'asignarContrato']);
         Route::get('reportes/export', [ReporteController::class, 'export']);
