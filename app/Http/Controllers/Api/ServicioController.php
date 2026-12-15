@@ -442,6 +442,9 @@ class ServicioController extends Controller
     {
         Contrato::ensureSchema();
         $this->authorize('update', $servicio);
+        if (! in_array((int) $this->authUser($request)->rol, [1, 2, 4], true)) {
+            return response()->json(['message' => 'Solo administradores pueden asignar contrato, OC u OT.'], 403);
+        }
 
         $data = $request->validate([
             'contrato_id' => 'nullable|integer',

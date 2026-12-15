@@ -85,6 +85,13 @@ class Contrato extends Model
                     $table->unsignedInteger('partida_numero')->nullable()->after('contrato_id');
                 });
             }
+
+            if (Schema::hasTable('reportes') && ! Schema::hasColumn('reportes', 'contrato_id')) {
+                Schema::table('reportes', function (Blueprint $table): void {
+                    $table->unsignedBigInteger('contrato_id')->nullable()->after('equipo_id')->index();
+                    $table->unsignedInteger('partida_numero')->nullable()->after('contrato_id');
+                });
+            }
         } catch (\Throwable $e) {
             report($e);
         }

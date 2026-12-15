@@ -824,9 +824,10 @@ class ReporteController extends Controller
     public function show(Request $request, Reporte $reporte): JsonResponse
     {
         try {
+            \App\Models\Contrato::ensureSchema();
             $this->ensureOwnDependencia($request, $reporte);
 
-            $relations = ['creador', 'responsable', 'ticket', 'servicio', 'area', 'equipo', 'ejecutores.usuario', 'materiales.material', 'evidencias'];
+            $relations = ['creador', 'responsable', 'ticket', 'servicio', 'area', 'equipo', 'contrato:id,tipo,numero,cantidad_partidas,area_id', 'ejecutores.usuario', 'materiales.material', 'evidencias'];
             if (method_exists($reporte, 'origen')) {
                 $relations[] = 'origen';
             }
@@ -857,6 +858,51 @@ class ReporteController extends Controller
         return response()->json([
             'message' => 'Los reportes emitidos no se pueden editar. Si el trabajo fue parcial, genera un nuevo reporte de seguimiento hasta cerrar la incidencia.',
         ], 403);
+    }
+
+    public function asignarContrato(Request $request, Reporte $reporte): JsonResponse
+    {
+        \App\Models\Contrato::ensureSchema();
+        $this->ensureOwnDependencia($request, $reporte);
+        $user = $this->authUser($request);
+        if (! in_array((int) $user->rol, [1, 2, 4], true)) {
+            return response()->json(['message' => 'Solo administradores pueden asignar contrato, OC u OT.'], 403);
+        }
+
+        $data = $request->validate([
+            'contrato_id' => 'nullable|integer',
+            'partida_numero' => 'nullable|integer|min:1',
+        ]);
+
+        $contratoId = $this->resolveFk($request, 'contrato_id', \App\Models\Contrato::class);
+        $partida = $contratoId ? (int) ($data['partida_numero'] ?? 1) : null;
+
+        if ($contratoId !== null) {
+            $contrato = \App\Models\Contrato::withoutGlobalScopes()->find($contratoId);
+            if ($contrato && $partida > (int) $contrato->cantidad_partidas) {
+                return response()->json(['message' => 'La partida seleccionada excede las partidas del contrato.'], 422);
+            }
+        }
+
+        $reporte->forceFill([
+            'contrato_id' => $contratoId,
+            'partida_numero' => $partida,
+        ])->save();
+
+        if ($reporte->ticket_id) {
+            Ticket::withoutGlobalScopes()->whereKey((int) $reporte->ticket_id)->update([
+                'contrato_id' => $contratoId,
+                'partida_numero' => $partida,
+            ]);
+        }
+        if ($reporte->servicio_id) {
+            Servicio::withoutGlobalScopes()->whereKey((int) $reporte->servicio_id)->update([
+                'contrato_id' => $contratoId,
+                'partida_numero' => $partida,
+            ]);
+        }
+
+        return response()->json($reporte->load(['contrato:id,tipo,numero,cantidad_partidas,area_id']));
     }
 
     public function destroy(Request $request, Reporte $reporte, InventarioService $inv): JsonResponse

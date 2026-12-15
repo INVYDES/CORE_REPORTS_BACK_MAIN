@@ -65,7 +65,7 @@ class Reporte extends Model
     protected $table = 'reportes';
 
     protected $fillable = [
-        'dependencia_id', 'area_id', 'equipo_id', 'folio', 'creado_por', 'responsable_id',
+        'dependencia_id', 'area_id', 'equipo_id', 'contrato_id', 'partida_numero', 'folio', 'creado_por', 'responsable_id',
         'ticket_id', 'servicio_id', 'tipo', 'categoria', 'categoria_especialidad', 'fecha_inicio', 'fecha_fin',
         'desarrollo', 'estatus', 'costo_mano_obra', 'costo_materiales',
         'hora_salida', 'hora_llegada', 'hora_inicio_diagnostico', 'hora_inicio_trabajo', 'hora_fin_trabajo', 'hora_regreso',
@@ -122,6 +122,12 @@ class Reporte extends Model
     public function equipo(): BelongsTo
     {
         return $this->belongsTo(Equipo::class, 'equipo_id');
+    }
+
+    /** @return BelongsTo<Contrato, $this> */
+    public function contrato(): BelongsTo
+    {
+        return $this->belongsTo(Contrato::class, 'contrato_id');
     }
 
     /** @return BelongsTo<self, $this> */
