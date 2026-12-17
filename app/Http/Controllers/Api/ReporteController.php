@@ -346,7 +346,7 @@ class ReporteController extends Controller
         $q = Reporte::query();
 
         $user = $request->user() ?? auth()->user();
-        if ($user && in_array((int) $user->rol, [Usuario::ROLE_TECNICO, Usuario::ROLE_AUXILIAR], true)) {
+        if ($user && in_array((int) $user->rol, Usuario::ROLES_OPERATIVOS, true)) {
             $q->where('creado_por', $user->id);
         } elseif ($request->filled('creado_por')) {
             $q->where('creado_por', (int) $request->get('creado_por'));
@@ -468,6 +468,11 @@ class ReporteController extends Controller
         ]);
 
         $user = $this->authUser($request);
+        if ((int) $user->rol === Usuario::ROLE_INGENIERO_SOPORTE && ($data['tipo'] ?? '') === 'ticket') {
+            return response()->json([
+                'message' => 'Un Ingeniero de Soporte no atiende tickets; solo puede reportar servicios programados o reportes libres.',
+            ], 403);
+        }
         $dep = $user->dependencia;
         if ($dep) {
             $countMes = Reporte::whereYear('fecha_inicio', now()->year)
@@ -865,7 +870,7 @@ class ReporteController extends Controller
         \App\Models\Contrato::ensureSchema();
         $this->ensureOwnDependencia($request, $reporte);
         $user = $this->authUser($request);
-        if (! in_array((int) $user->rol, [1, 2, 4], true)) {
+        if (! in_array((int) $user->rol, [1, 4], true)) {
             return response()->json(['message' => 'Solo administradores pueden asignar contrato, OC u OT.'], 403);
         }
 

@@ -41,6 +41,9 @@ class Usuario extends Authenticatable
 
     public const ROLE_ADMIN_TEC = 1;
 
+    public const ROLE_SUPERVISOR = 2;
+
+    /** Alias histórico: rol 2 ahora corresponde a Supervisor. */
     public const ROLE_ADMIN_COM = 2;
 
     public const ROLE_TECNICO = 3;
@@ -48,6 +51,15 @@ class Usuario extends Authenticatable
     public const ROLE_SUPER_ADMIN = 4;
 
     public const ROLE_AUXILIAR = 5;
+
+    public const ROLE_INGENIERO_SOPORTE = 6;
+
+    public const ROLES_OPERATIVOS = [
+        self::ROLE_SUPERVISOR,
+        self::ROLE_TECNICO,
+        self::ROLE_AUXILIAR,
+        self::ROLE_INGENIERO_SOPORTE,
+    ];
 
     protected $table = 'usuarios';
 
@@ -116,7 +128,12 @@ class Usuario extends Authenticatable
 
     public function isAdminCom(): bool
     {
-        return $this->rol === RolUsuario::AdminCom->value;
+        return false;
+    }
+
+    public function isSupervisor(): bool
+    {
+        return $this->rol === RolUsuario::Supervisor->value;
     }
 
     public function isTecnico(): bool
@@ -129,9 +146,14 @@ class Usuario extends Authenticatable
         return $this->rol === RolUsuario::Auxiliar->value;
     }
 
+    public function isIngenieroSoporte(): bool
+    {
+        return $this->rol === RolUsuario::IngenieroSoporte->value;
+    }
+
     public function isOperativo(): bool
     {
-        return in_array((int) $this->rol, [self::ROLE_TECNICO, self::ROLE_AUXILIAR], true);
+        return in_array((int) $this->rol, self::ROLES_OPERATIVOS, true);
     }
 
     /**

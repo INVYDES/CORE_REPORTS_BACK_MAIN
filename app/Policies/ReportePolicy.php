@@ -20,8 +20,13 @@ class ReportePolicy
 
     public function create(Usuario $user): bool
     {
-        // Solo técnicos y auxiliares operativos pueden generar reportes; los administradores no generan reportes en ninguna licencia.
-        return in_array((int) $user->rol, [RolUsuario::Tecnico->value, RolUsuario::Auxiliar->value], true);
+        // Personal operativo de campo: Supervisor (2), Técnico (3), Auxiliar (5) e Ingeniero de Soporte (6).
+        return in_array((int) $user->rol, [
+            RolUsuario::Supervisor->value,
+            RolUsuario::Tecnico->value,
+            RolUsuario::Auxiliar->value,
+            RolUsuario::IngenieroSoporte->value,
+        ], true);
     }
 
     public function update(Usuario $user, Reporte $reporte): bool
@@ -45,6 +50,6 @@ class ReportePolicy
             return false;
         }
 
-        return in_array($user->rol, [RolUsuario::AdminCom->value, RolUsuario::AdminTec->value], true);
+        return in_array((int) $user->rol, [RolUsuario::AdminTec->value], true);
     }
 }

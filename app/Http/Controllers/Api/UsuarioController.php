@@ -67,7 +67,7 @@ class UsuarioController extends Controller
                 'apellidos' => 'required|string|max:100',
                 'email' => 'required|email|unique:usuarios,email',
                 'password' => ['required', 'string', 'min:6'],
-                'rol' => 'required|integer|in:1,2,3,5',
+                'rol' => 'required|integer|in:1,2,3,5,6',
                 'categoria_especialidad' => 'sometimes|nullable|string|max:100',
                 'confirmar_cambio_admin' => 'sometimes|boolean',
                 'password_admin' => 'sometimes|nullable|string|max:200',
@@ -76,11 +76,11 @@ class UsuarioController extends Controller
             // Obtener la dependencia de manera segura
             $depId = (int) $user->dependencia_id;
             $dep = $user->dependencia ?? Dependencia::find($depId);
-            $rolesAdmin = [Usuario::ROLE_ADMIN_TEC, Usuario::ROLE_ADMIN_COM];
+            $rolesAdmin = [Usuario::ROLE_ADMIN_TEC];
             $esNuevoAdmin = in_array((int) $data['rol'], $rolesAdmin, true);
             $rolFinal = $esNuevoAdmin
                 ? Usuario::ROLE_ADMIN_TEC
-                : ((int) $data['rol'] === Usuario::ROLE_AUXILIAR ? Usuario::ROLE_AUXILIAR : Usuario::ROLE_TECNICO);
+                : (in_array((int) $data['rol'], Usuario::ROLES_OPERATIVOS, true) ? (int) $data['rol'] : Usuario::ROLE_TECNICO);
             $transferirAdmin = false;
 
             if ($dep) {
@@ -219,7 +219,7 @@ class UsuarioController extends Controller
                 'apellidos' => 'sometimes|string|max:100',
                 'email' => 'sometimes|email|unique:usuarios,email,'.$usuario->id,
                 'password' => ['sometimes', 'nullable', 'string', 'min:6'],
-                'rol' => 'sometimes|integer|in:1,2,3,5',
+                'rol' => 'sometimes|integer|in:1,2,3,5,6',
                 'categoria_especialidad' => 'sometimes|nullable|string|max:100',
                 'confirmar_cambio_admin' => 'sometimes|boolean',
                 'password_admin' => 'sometimes|nullable|string|max:200',
@@ -227,9 +227,9 @@ class UsuarioController extends Controller
             ]);
 
             // No se puede desactivar al último coordinador/administrador de la dependencia
-            if (array_key_exists('estado', $data) && $data['estado'] === false && ($usuario->isAdminTec() || $usuario->isAdminCom())) {
+            if (array_key_exists('estado', $data) && $data['estado'] === false && $usuario->isAdminTec()) {
                 $otrosAdmins = Usuario::where('dependencia_id', $usuario->dependencia_id)
-                    ->whereIn('rol', [Usuario::ROLE_ADMIN_TEC, Usuario::ROLE_ADMIN_COM])
+                    ->where('rol', Usuario::ROLE_ADMIN_TEC)
                     ->where('id', '!=', $usuario->id)
                     ->where('estado', true)
                     ->count();
@@ -241,7 +241,7 @@ class UsuarioController extends Controller
             // Cambiar rol respeta los límites independientes y permite transferir el rol de Coordinador (Admin)
             // con verificación de 2 pasos (confirmación + contraseña del coordinador actual), convirtiendo
             // automáticamente al coordinador anterior en Técnico.
-            $rolesAdmin = [Usuario::ROLE_ADMIN_TEC, Usuario::ROLE_ADMIN_COM];
+            $rolesAdmin = [Usuario::ROLE_ADMIN_TEC];
             $transferirAdmin = false;
 
             if (array_key_exists('rol', $data)) {
@@ -249,10 +249,10 @@ class UsuarioController extends Controller
                 $actualEsAdmin = in_array((int) $usuario->rol, $rolesAdmin, true);
                 $dep = $usuario->dependencia ?? Dependencia::find($usuario->dependencia_id);
 
-                // Normalizar roles a Coordinador (1), Técnico (3) o Auxiliar (5)
+                // Normalizar roles a Coordinador (1) u operativos (2, 3, 5, 6)
                 $data['rol'] = $nuevoEsAdmin
                     ? Usuario::ROLE_ADMIN_TEC
-                    : ((int) $data['rol'] === Usuario::ROLE_AUXILIAR ? Usuario::ROLE_AUXILIAR : Usuario::ROLE_TECNICO);
+                    : (in_array((int) $data['rol'], Usuario::ROLES_OPERATIVOS, true) ? (int) $data['rol'] : Usuario::ROLE_TECNICO);
 
                 if ($nuevoEsAdmin && ! $actualEsAdmin) {
                     $hayOtroAdmin = Usuario::where('dependencia_id', $usuario->dependencia_id)

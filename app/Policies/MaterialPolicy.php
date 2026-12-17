@@ -38,7 +38,7 @@ class MaterialPolicy
     public function registrarEntrada(Usuario $user, MaterialCatalogo $material): bool
     {
         return $material->dependencia_id === $user->dependencia_id
-            && in_array($user->rol, [RolUsuario::AdminTec->value, RolUsuario::AdminCom->value, RolUsuario::Tecnico->value], true);
+            && in_array((int) $user->rol, [RolUsuario::AdminTec->value, RolUsuario::Supervisor->value, RolUsuario::Tecnico->value, RolUsuario::IngenieroSoporte->value], true);
     }
 
     /** Consultar movimientos: cualquier miembro de la dependencia. */

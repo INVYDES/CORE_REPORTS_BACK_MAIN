@@ -15,7 +15,8 @@ class HistoryController extends Controller
     {
         $user = $this->usuario($request);
         $depId = $user->dependencia_id;
-        $esOperativo = in_array((int) $user->rol, [\App\Models\Usuario::ROLE_TECNICO, \App\Models\Usuario::ROLE_AUXILIAR], true);
+        $esOperativo = in_array((int) $user->rol, \App\Models\Usuario::ROLES_OPERATIVOS, true);
+        $esIngSoporte = (int) $user->rol === \App\Models\Usuario::ROLE_INGENIERO_SOPORTE;
         $from = $request->query('from');
         $to = $request->query('to');
         $tipo = $request->query('tipo'); // ticket|servicio|reporte
@@ -25,7 +26,7 @@ class HistoryController extends Controller
         $servicios = collect();
         $reportes = collect();
 
-        if (! $tipo || $tipo === 'ticket') {
+        if (! $esIngSoporte && (! $tipo || $tipo === 'ticket')) {
             $q = Ticket::withoutGlobalScope(\App\Scopes\DependenciaScope::class)->where('dependencia_id', $depId);
             if ($esOperativo) {
                 $q->where('usuario_asignado_id', $user->id);

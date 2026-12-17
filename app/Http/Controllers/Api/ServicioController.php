@@ -120,7 +120,7 @@ class ServicioController extends Controller
 
         $q = Servicio::with(['asignado', 'area', 'equipo', 'contrato:id,tipo,numero,cantidad_partidas,area_id']);
 
-        if ($user && in_array((int) $user->rol, [Usuario::ROLE_TECNICO, Usuario::ROLE_AUXILIAR], true)) {
+        if ($user && in_array((int) $user->rol, Usuario::ROLES_OPERATIVOS, true)) {
             $q->where('usuario_asignado_id', $user->id);
         }
 
@@ -340,7 +340,12 @@ class ServicioController extends Controller
 
     public function update(Request $request, Servicio $servicio): JsonResponse
     {
-        $this->authorize('update', $servicio);
+        $user = $this->authUser($request);
+        if ($user->isSupervisor() && $request->has('usuario_asignado_id') && count(array_diff(array_keys($request->all()), ['usuario_asignado_id', '_method'])) === 0) {
+            $this->authorize('assign', $servicio);
+        } else {
+            $this->authorize('update', $servicio);
+        }
 
         if ($request->filled('prioridad')) {
             $request->merge(['prioridad' => strtolower((string) $request->input('prioridad'))]);

@@ -125,7 +125,9 @@ class TicketController extends Controller
 
         $q = Ticket::with(['asignado', 'area', 'equipo', 'contrato:id,tipo,numero,cantidad_partidas,area_id']);
 
-        if ($user && in_array((int) $user->rol, [Usuario::ROLE_TECNICO, Usuario::ROLE_AUXILIAR], true)) {
+        if ($user && (int) $user->rol === Usuario::ROLE_INGENIERO_SOPORTE) {
+            $q->whereRaw('1 = 0');
+        } elseif ($user && in_array((int) $user->rol, [Usuario::ROLE_SUPERVISOR, Usuario::ROLE_TECNICO, Usuario::ROLE_AUXILIAR], true)) {
             $q->where('usuario_asignado_id', $user->id);
         }
 
@@ -220,6 +222,9 @@ class TicketController extends Controller
 
         if ($data['usuario_asignado_id'] !== null) {
             $this->authorize('assign', Ticket::class);
+            if ((int) Usuario::withoutGlobalScopes()->whereKey($data['usuario_asignado_id'])->value('rol') === Usuario::ROLE_INGENIERO_SOPORTE) {
+                return response()->json(['message' => 'Un Ingeniero de Soporte no puede ser asignado a tickets; solo atiende servicios programados.'], 422);
+            }
             if (Schema::hasColumn('tickets', 'categoria_especialidad')) {
                 $data['categoria_especialidad'] = $this->categoriaEspecialidadDeUsuario((int) $data['usuario_asignado_id']);
             }
@@ -434,6 +439,9 @@ class TicketController extends Controller
         $usuarioId = $this->resolveFk($request, 'usuario_asignado_id', Usuario::class);
         if ($usuarioId === null) {
             return response()->json(['message' => 'El usuario a asignar no existe en tu dependencia.'], 422);
+        }
+        if ((int) Usuario::withoutGlobalScopes()->whereKey($usuarioId)->value('rol') === Usuario::ROLE_INGENIERO_SOPORTE) {
+            return response()->json(['message' => 'Un Ingeniero de Soporte no puede ser asignado a tickets; solo atiende servicios programados.'], 422);
         }
 
         $categoriaEsp = Schema::hasColumn('tickets', 'categoria_especialidad')

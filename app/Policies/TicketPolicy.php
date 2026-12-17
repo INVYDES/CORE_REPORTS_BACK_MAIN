@@ -39,7 +39,7 @@ class TicketPolicy
 
     public function assign(Usuario $user): bool
     {
-        return in_array($user->rol, [RolUsuario::AdminTec->value, RolUsuario::AdminCom->value], true);
+        return in_array((int) $user->rol, [RolUsuario::AdminTec->value, RolUsuario::Supervisor->value], true);
     }
 
     public function delete(Usuario $user, Ticket $ticket): bool
@@ -48,6 +48,6 @@ class TicketPolicy
             return false;
         }
 
-        return $user->isAdminTec() || $user->isAdminCom();
+        return $user->isAdminTec();
     }
 }
