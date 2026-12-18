@@ -384,7 +384,8 @@ class ReportePdfService
             $y = $this->bodyTopY;
         }
 
-        $sigY = $y - 58.0;
+        // Anclar siempre las firmas al pie de la última página
+        $sigY = $this->bodyMinY + 6.0;
         $sigW = 210.0;
 
         // Firma Revisó

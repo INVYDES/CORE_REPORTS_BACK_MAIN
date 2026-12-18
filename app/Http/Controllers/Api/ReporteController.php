@@ -1218,12 +1218,7 @@ class ReporteController extends Controller
             .meta-grid-table td { padding: 2px 4px; vertical-align: top; color: #0f172a; }
             .separator-line { border: none; border-top: 1.5pt solid #334155; margin: 8px 0 10px 0; }
             .tiempos-line { font-size: 9pt; margin-top: 8px; margin-bottom: 12px; page-break-inside: avoid; }
-            .signatures-wrap { margin-top: 28px; page-break-inside: avoid; }
-            .sig-table { width: 100%; border-collapse: collapse; }
-            .sig-td { width: 44%; vertical-align: bottom; }
-            .sig-label { font-size: 9pt; font-weight: bold; margin-bottom: 34px; color: #0f172a; }
-            .sig-line { border-top: 1pt solid #0f172a; width: 100%; }
-            .sig-subtext { text-align: center; font-size: 8pt; font-weight: bold; letter-spacing: 0.5px; margin-top: 4px; color: #0f172a; }
+            .signatures-spacer { height: 22mm; page-break-inside: avoid; }
         </style></head><body>
             <div class=\"running-header\">
                 <table class=\"header-box\">
@@ -1266,23 +1261,7 @@ class ReporteController extends Controller
             {$locHtml}
             {$evidsHtml}
 
-            <div class=\"signatures-wrap\">
-                <table class=\"sig-table\">
-                    <tr>
-                        <td class=\"sig-td\">
-                            <div class=\"sig-label\">Revisó:</div>
-                            <div class=\"sig-line\"></div>
-                            <div class=\"sig-subtext\">NOMBRE Y FIRMA</div>
-                        </td>
-                        <td style=\"width:12%;\"></td>
-                        <td class=\"sig-td\">
-                            <div class=\"sig-label\">Elaboró:</div>
-                            <div class=\"sig-line\"></div>
-                            <div class=\"sig-subtext\">NOMBRE Y FIRMA</div>
-                        </td>
-                    </tr>
-                </table>
-            </div>
+            <div class=\"signatures-spacer\"></div>
         </body></html>";
 
         if (! class_exists('Dompdf\\Dompdf')) {
@@ -1313,6 +1292,27 @@ class ReporteController extends Controller
             $fontMetrics = $dompdf->getFontMetrics();
             $font = $fontMetrics->getFont('DejaVu Sans', 'bold') ?: $fontMetrics->getFont('Helvetica', 'bold');
             $canvas->page_text(496.0, 36.2, 'PÁGINA: {PAGE_NUM} de {PAGE_COUNT}', $font, 8.0, [0.06, 0.09, 0.16]);
+
+            // Anclar firmas al pie de la última página
+            $canvas->page_script(function ($pageNumber, $pageCount, $canvas, $fontMetrics) {
+                if ((int) $pageNumber !== (int) $pageCount) {
+                    return;
+                }
+                $fontBold = $fontMetrics->getFont('DejaVu Sans', 'bold') ?: $fontMetrics->getFont('Helvetica', 'bold');
+                $color = [0.06, 0.09, 0.16];
+                $leftX = 28.35;
+                $sigW = 244.0;
+                $rightX = 612.0 - 28.35 - $sigW;
+                $subW = $fontMetrics->getTextWidth('NOMBRE Y FIRMA', $fontBold, 8.0);
+
+                $canvas->text($leftX, 710.0, 'Revisó:', $fontBold, 9.0, $color);
+                $canvas->line($leftX, 747.0, $leftX + $sigW, 747.0, $color, 1.0);
+                $canvas->text($leftX + ($sigW - $subW) / 2.0, 751.0, 'NOMBRE Y FIRMA', $fontBold, 8.0, $color);
+
+                $canvas->text($rightX, 710.0, 'Elaboró:', $fontBold, 9.0, $color);
+                $canvas->line($rightX, 747.0, $rightX + $sigW, 747.0, $color, 1.0);
+                $canvas->text($rightX + ($sigW - $subW) / 2.0, 751.0, 'NOMBRE Y FIRMA', $fontBold, 8.0, $color);
+            });
 
             return new class($dompdf) {
                 public function __construct(private \Dompdf\Dompdf $dompdf) {}
