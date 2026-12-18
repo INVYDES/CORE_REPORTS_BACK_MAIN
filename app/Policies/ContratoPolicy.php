@@ -10,7 +10,7 @@ class ContratoPolicy
 {
     private function esAdmin(Usuario $user): bool
     {
-        return in_array((int) $user->rol, [RolUsuario::AdminTec->value, RolUsuario::AdminCom->value], true);
+        return (int) $user->rol === RolUsuario::AdminTec->value;
     }
 
     public function viewAny(Usuario $user): bool
