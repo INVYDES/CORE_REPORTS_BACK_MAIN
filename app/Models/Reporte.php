@@ -64,6 +64,31 @@ class Reporte extends Model
 
     protected $table = 'reportes';
 
+    private static bool $schemaEnsured = false;
+
+    /**
+     * Garantiza que el ENUM `reportes.categoria` incluya las categorías más recientes en MySQL.
+     */
+    public static function ensureSchema(): void
+    {
+        if (self::$schemaEnsured) {
+            return;
+        }
+        self::$schemaEnsured = true;
+
+        try {
+            if (DB::getDriverName() === 'mysql') {
+                $col = DB::selectOne("SHOW COLUMNS FROM reportes LIKE 'categoria'");
+                $type = (string) ($col->Type ?? '');
+                if ($type !== '' && (! str_contains($type, 'construccion') || ! str_contains($type, 'puesta_en_marcha'))) {
+                    DB::statement("ALTER TABLE reportes MODIFY COLUMN categoria ENUM('preventivo','correctivo','diagnostico','instalacion','mejora','construccion','puesta_en_marcha') NULL");
+                }
+            }
+        } catch (\Throwable) {
+            // Silencioso para no bloquear si el usuario DB no tiene permisos ALTER
+        }
+    }
+
     protected $fillable = [
         'dependencia_id', 'area_id', 'equipo_id', 'contrato_id', 'partida_numero', 'folio', 'creado_por', 'responsable_id',
         'ticket_id', 'servicio_id', 'tipo', 'categoria', 'categoria_especialidad', 'fecha_inicio', 'fecha_fin',

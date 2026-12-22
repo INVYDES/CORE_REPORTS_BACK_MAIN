@@ -19,7 +19,7 @@ class StoreReporteRequest extends FormRequest
             'tipo' => 'required|in:ticket,servicio,libre',
             'ticket_id' => 'nullable|integer',
             'servicio_id' => 'nullable|integer',
-            'categoria' => 'nullable|in:preventivo,correctivo,diagnostico,instalacion,mejora',
+            'categoria' => 'nullable|in:preventivo,correctivo,diagnostico,instalacion,mejora,construccion,puesta_en_marcha',
             'fecha_inicio' => 'required|date',
             'fecha_fin' => 'required|date|after:fecha_inicio',
             'desarrollo' => 'nullable|string',

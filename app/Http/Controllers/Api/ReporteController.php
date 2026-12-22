@@ -399,12 +399,13 @@ class ReporteController extends Controller
         try {
             $this->authorize('create', Reporte::class);
 
+        Reporte::ensureSchema();
         $data = $request->validate([
             'folio' => ['sometimes', 'nullable', 'string', 'max:50', 'regex:~^[A-Za-z0-9][A-Za-z0-9._/-]*$~'],
             'tipo' => 'required|in:ticket,servicio,libre',
             'ticket_id' => 'nullable|integer',
             'servicio_id' => 'nullable|integer',
-            'categoria' => 'nullable|in:preventivo,correctivo,diagnostico,instalacion,mejora',
+            'categoria' => 'nullable|in:preventivo,correctivo,diagnostico,instalacion,mejora,construccion,puesta_en_marcha',
             'fecha_inicio' => 'required|date',
             'fecha_fin' => 'required|date|after:fecha_inicio',
             'desarrollo' => 'nullable|string',
@@ -1036,6 +1037,8 @@ class ReporteController extends Controller
             'instalacion' => 'INSTALACIÓN',
             'mejora' => 'MEJORA',
             'diagnostico' => 'DIAGNÓSTICO',
+            'construccion' => 'CONSTRUCCIÓN',
+            'puesta_en_marcha' => 'PUESTA EN MARCHA',
         ];
         $rawCat = trim((string) ($reporte->categoria ?? ''));
         $categoriaUpper = $rawCat !== ''

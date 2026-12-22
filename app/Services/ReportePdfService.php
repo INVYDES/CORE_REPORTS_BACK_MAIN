@@ -235,6 +235,8 @@ class ReportePdfService
             'instalacion' => 'INSTALACIÓN',
             'mejora' => 'MEJORA',
             'diagnostico' => 'DIAGNÓSTICO',
+            'construccion' => 'CONSTRUCCIÓN',
+            'puesta_en_marcha' => 'PUESTA EN MARCHA',
         ];
         $rawCat = trim((string) ($this->reporte->categoria ?? ''));
         $categoriaUpper = $rawCat !== ''

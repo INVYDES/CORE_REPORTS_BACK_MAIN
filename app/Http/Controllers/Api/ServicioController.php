@@ -149,6 +149,7 @@ class ServicioController extends Controller
     public function store(Request $request): JsonResponse
     {
         Contrato::ensureSchema();
+        Servicio::ensureSchema();
         $this->authorize('create', Servicio::class);
 
         if ($request->filled('prioridad')) {
@@ -159,7 +160,7 @@ class ServicioController extends Controller
             'folio' => ['sometimes', 'nullable', 'string', 'max:50', 'regex:~^[A-Za-z0-9][A-Za-z0-9._/-]*$~'],
             'asunto' => 'required|string|max:200',
             'descripcion' => 'nullable|string',
-            'categoria' => 'nullable|in:preventivo,correctivo,instalacion,mejora,diagnostico',
+            'categoria' => 'nullable|in:preventivo,correctivo,instalacion,mejora,diagnostico,construccion,puesta_en_marcha',
             'fecha_asignacion' => 'nullable|date',
             'fecha_vencimiento' => 'nullable|date',
             'prioridad' => 'nullable|in:alta,media,baja',
@@ -235,11 +236,12 @@ class ServicioController extends Controller
 
     public function importar(Request $request): JsonResponse
     {
+        Servicio::ensureSchema();
         $payload = $request->validate([
             'servicios' => 'required|array|min:1|max:250',
             'servicios.*.asunto' => 'required|string|max:200',
             'servicios.*.descripcion' => 'nullable|string',
-            'servicios.*.categoria' => 'nullable|in:preventivo,correctivo,instalacion,mejora,diagnostico',
+            'servicios.*.categoria' => 'nullable|in:preventivo,correctivo,instalacion,mejora,diagnostico,construccion,puesta_en_marcha',
             'servicios.*.fecha_asignacion' => 'nullable|date',
             'servicios.*.fecha_vencimiento' => 'nullable|date',
             'servicios.*.prioridad' => 'nullable|in:alta,media,baja',
@@ -347,6 +349,7 @@ class ServicioController extends Controller
             $this->authorize('update', $servicio);
         }
 
+        Servicio::ensureSchema();
         if ($request->filled('prioridad')) {
             $request->merge(['prioridad' => strtolower((string) $request->input('prioridad'))]);
         }
@@ -356,7 +359,7 @@ class ServicioController extends Controller
             'descripcion' => 'sometimes|nullable|string',
             'solicitante' => 'sometimes|nullable|string|max:150',
             'cargo' => 'sometimes|nullable|string|max:150',
-            'categoria' => 'sometimes|in:preventivo,correctivo,instalacion,mejora,diagnostico',
+            'categoria' => 'sometimes|in:preventivo,correctivo,instalacion,mejora,diagnostico,construccion,puesta_en_marcha',
             'fecha_asignacion' => 'sometimes|nullable|date',
             'fecha_vencimiento' => 'sometimes|nullable|date',
             'estatus' => 'sometimes|in:programado,en_proceso,realizado,vencido',

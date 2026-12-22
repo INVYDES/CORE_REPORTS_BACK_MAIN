@@ -55,6 +55,31 @@ class Servicio extends Model
         'partida_numero' => 'integer',
     ];
 
+    private static bool $schemaEnsured = false;
+
+    /**
+     * Garantiza que el ENUM `servicios.categoria` incluya las categorías más recientes en MySQL.
+     */
+    public static function ensureSchema(): void
+    {
+        if (self::$schemaEnsured) {
+            return;
+        }
+        self::$schemaEnsured = true;
+
+        try {
+            if (DB::getDriverName() === 'mysql') {
+                $col = DB::selectOne("SHOW COLUMNS FROM servicios LIKE 'categoria'");
+                $type = (string) ($col->Type ?? '');
+                if ($type !== '' && (! str_contains($type, 'construccion') || ! str_contains($type, 'puesta_en_marcha'))) {
+                    DB::statement("ALTER TABLE servicios MODIFY COLUMN categoria ENUM('preventivo','correctivo','instalacion','mejora','diagnostico','construccion','puesta_en_marcha') NULL");
+                }
+            }
+        } catch (\Throwable) {
+            // Silencioso para no bloquear si el usuario DB no tiene permisos ALTER
+        }
+    }
+
     /** @return BelongsTo<Usuario, $this> */
     public function asignado(): BelongsTo
     {

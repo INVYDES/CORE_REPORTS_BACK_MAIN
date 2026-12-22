@@ -20,7 +20,7 @@ class StoreServicioRequest extends FormRequest
             'descripcion' => 'nullable|string',
             'solicitante' => 'nullable|string|max:150',
             'cargo' => 'nullable|string|max:100',
-            'categoria' => 'nullable|in:preventivo,correctivo,instalacion,mejora,diagnostico',
+            'categoria' => 'nullable|in:preventivo,correctivo,instalacion,mejora,diagnostico,construccion,puesta_en_marcha',
             'area_id' => 'nullable|exists:areas,id',
             'equipo_id' => 'nullable|exists:equipos,id',
             'usuario_asignado_id' => 'nullable|exists:usuarios,id',
